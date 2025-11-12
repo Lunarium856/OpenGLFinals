@@ -9,6 +9,8 @@ GLubyte g_color_data[54];
 GLfloat g_translate_x = 0.0f;
 GLfloat g_translate_y = 0.0f;
 
+const int ROWS = 20;
+const int COLS = 10;
 
 void setupVertexData() {
     float verts_x[6] = {0, -0.75, -0.75, 0, 0.75, 0.75};
@@ -56,6 +58,24 @@ void setupVertexData() {
         g_color_data[color_idx++] = current_b;
     }
 }
+//grid area of tetris//
+void drawGrid(){ 
+    glColor3f(0,0,0);
+    glBegin(GL_LINES);
+
+    //vertical lines
+    for(int c = 0; c <= COLS; c++){
+        float x = -0.9f + (c * 0.18f);
+        glVertex2f(x, -0.9f);
+        glVertex2f(x, 0.9f);
+    }
+    for(int r = 0; r <= ROWS; r++){
+        float y = -0.9f + (r * 0.09f);
+        glVertex2f(-0.9f, y);
+        glVertex2f(0.9f, y);
+    }
+    glEnd();
+}
 
 void display() {
     glClear(GL_COLOR_BUFFER_BIT);
@@ -73,6 +93,7 @@ void display() {
     glDisableClientState(GL_VERTEX_ARRAY);
 
     glPopMatrix();
+    drawGrid();
     glFlush();
 }
 
