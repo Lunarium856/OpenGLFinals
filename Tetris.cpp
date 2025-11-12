@@ -26,8 +26,9 @@ void setupVertexData() {
             current_g = 255 - (i * 40);
             current_b = 218 - (i * 30);
         }
-        //YUR
+        // YUR
         // Ilmaw
+        // BoiPlays
 
         // Handle the wrap-around for the last triangle
         int next_i = (i == 5) ? 0 : i + 1;
