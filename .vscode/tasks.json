@@ -1,0 +1,28 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Build and Run OpenGL (with GLEW)",
+            "type": "shell",
+            "command": "C:/msys64/mingw64/bin/g++.exe",
+            "args": [
+                "${file}",
+                "-o",
+                "${fileDirname}/${fileBasenameNoExtension}.exe",
+                "-I", "C:/msys64/mnGW32/mingw64/include/GL",
+                "-L", "C:/msys64/mnGW32/mingw64/lib",
+                "-lglew32",
+                "-lfreeglut",
+                "-lopengl32",
+                "&&",
+                "${fileDirname}/${fileBasenameNoExtension}.exe"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": ["$gcc"],
+            "detail": "Build and automatically run OpenGL app (GLEW + FreeGLUT)"
+        }
+    ]
+}
