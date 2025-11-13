@@ -2,6 +2,10 @@
 *.exe
 *.o
 
+# Ignore local user settings that vary by machine
+.vscode/settings.json
+.vscode/*.local
+
 # Ignore common library files
 *.dll
 *.lib
