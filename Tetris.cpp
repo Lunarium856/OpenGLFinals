@@ -12,6 +12,13 @@ GLfloat g_translate_y = 0.0f;
 const int ROWS = 20;
 const int COLS = 10;
 
+int board [ROWS][COLS];
+const float GRID_LEFT = -0.9f;
+const float GRID_BOTTOM = -0.9f;
+const float GRID_WIDTH = 1.8f;
+const float GRID_HEIGHT = 1.8f;
+const float CELL_PADDING = 0.005f;
+
 void setupVertexData() {
     float verts_x[6] = {0, -0.75, -0.75, 0, 0.75, 0.75};
     float verts_y[6] = {-0.866, -0.433, 0.433, 0.866, 0.433, -0.433};
@@ -75,6 +82,73 @@ void drawGrid(){
     glEnd();
 }
 
+void idToColor(int id, float &r, float &g, float &b) {
+    switch (id) {
+        case 1: r = 0.0f; g = 1.0f; b = 1.0f; break;   // cyan
+        case 2: r = 0.0f; g = 0.0f; b = 1.0f; break;   // blue
+        case 3: r = 1.0f; g = 0.5f; b = 0.0f; break;   // orange
+        case 4: r = 1.0f; g = 1.0f; b = 0.0f; break;   // yellow
+        case 5: r = 0.0f; g = 1.0f; b = 0.0f; break;   // green
+        case 6: r = 1.0f; g = 0.0f; b = 1.0f; break;   // magenta
+        case 7: r = 1.0f; g = 0.0f; b = 0.0f; break;   // red
+        default: r = g = b = 0.6f; break;              // gray (empty)
+    }
+}
+
+
+void drawCells(){
+    float cellW = GRID_WIDTH / COLS;
+    float cellH = GRID_HEIGHT / ROWS;
+
+     for (int r = 0; r < ROWS; r++) {
+    for (int c = 0; c < COLS; c++) {
+      int id = board[r][c];
+      if (id == 0) continue;
+
+      float cr, cg, cb;
+      idToColor(id, cr, cg, cb);
+      glColor3f(cr, cg, cb);
+      // compute bottom-left
+      float x = GRID_LEFT + c * cellW;
+      float y = GRID_BOTTOM + r * cellH;
+      // inset
+      float x0 = x + CELL_PADDING;
+      float y0 = y + CELL_PADDING;
+      float x1 = x + cellW - CELL_PADDING;
+      float y1 = y + cellH - CELL_PADDING;
+
+    
+      glColor3f(cr, cg, cb);
+      glBegin(GL_QUADS);
+        glVertex2f(x0, y0);
+        glVertex2f(x1, y0);
+        glVertex2f(x1, y1);
+        glVertex2f(x0, y1);
+      glEnd();
+    }
+  }
+}
+
+void fillTestPattern() {
+    // clear
+    for (int r = 0; r < ROWS; ++r)
+        for (int c = 0; c < COLS; ++c)
+            board[r][c] = 0;
+
+    // test: full bottom row with id=1
+    for (int c = 0; c < COLS; ++c) board[0][c] = 1;
+
+    // test: a 2x2 square at row 8, col 4 with id=2
+    int pr = 8, pc = 4;
+    board[pr][pc] = 2;
+    board[pr][pc+1] = 2;
+    board[pr+1][pc] = 2;
+    board[pr+1][pc+1] = 2;
+}
+
+
+
+
 void display() {
     glClear(GL_COLOR_BUFFER_BIT);
     glLineWidth(3.0); 
@@ -91,6 +165,7 @@ void display() {
     glDisableClientState(GL_VERTEX_ARRAY);
 
     glPopMatrix();
+    drawCells(); 
     drawGrid();
     glFlush();
 }
@@ -98,6 +173,7 @@ void display() {
 void init() {
     glClearColor(0.8, 0.8, 0.8, 1.0);
     setupVertexData();
+    fillTestPattern();
 }
 
 void specialKeys(int key, int x, int y) {
