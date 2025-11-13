@@ -175,28 +175,43 @@ void init() {
     fillTestPattern();
 }
 
-void specialKeys(int key, int x, int y) {
-    float step = 0.05f;
-
+// INPUTS ARE BASED OFF OF THE DEFAULT SETTINGS ON TETR.IO
+// CURRENTLY ONLY SENDS PRINT STATEMENTS FOR DEBUGGING
+void normalKeys(unsigned char key, int x, int y) {
     switch (key) {
-        case GLUT_KEY_UP:
-            g_translate_y += step;
-            std::cout << "Key UP\n";
+        case 'z': // ROTATE PIECE LEFT
+            std::cout << "Rotate piece left\n";
             break;
-        case GLUT_KEY_DOWN:
-            g_translate_y -= step;
-            std::cout << "Key DOWN\n";
+        case 'x': // ROTATE PIECE RIGHT
+            std::cout << "Rotate piece right\n";
             break;
-        case GLUT_KEY_LEFT:
-            g_translate_x -= step;
-            std::cout << "Key LEFT\n";
+        case 'a': // ROTATE PIECE 180
+            std::cout << "Rotate piece 180\n";
             break;
-        case GLUT_KEY_RIGHT:
-            g_translate_x += step;
-            std::cout << "Key RIGHT\n";
+        case 'v': // SWAP STORED PIECE
+            std::cout << "Swap stored piece\n";
             break;
-    }
-    glutPostRedisplay();
+        case ' ': // ROTATE PIECE RIGHT
+            std::cout << "Hard drop\n";
+            break;
+        case 27: // PAUSE GAME
+            std::cout << "Pause Game\n";
+            break;
+    } glutPostRedisplay();
+}
+
+void specialKeys(int key, int x, int y) {
+    switch (key) {
+        case GLUT_KEY_DOWN: // SOFT DROP
+            std::cout << "Soft drop\n";
+            break;
+        case GLUT_KEY_LEFT: // MOVE PIECE LEFT
+            std::cout << "Move piece left\n";
+            break;
+        case GLUT_KEY_RIGHT: // MOVE PIECE RIGHT
+            std::cout << "Move piece right\n";
+            break;
+    } glutPostRedisplay();
 }
 
 int main(int argc, char** argv) {
@@ -206,6 +221,7 @@ int main(int argc, char** argv) {
     glutCreateWindow("Ito nalang tempshits");
     init();
     glutDisplayFunc(display);
+    glutKeyboardFunc(normalKeys);
     glutSpecialFunc(specialKeys);
 
     glutMainLoop();
