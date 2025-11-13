@@ -1,0 +1,16 @@
+# Ignore compiled executables and object files
+*.exe
+*.o
+
+# Ignore local user settings that vary by machine
+.vscode/tasks.json
+.vscode/*.local
+.vscode/c_cpp_properties.json
+
+# Ignore common library files
+*.dll
+*.lib
+*.a
+
+# Ignore the /lib/bin folder where you keep local copies
+lib/bin/
