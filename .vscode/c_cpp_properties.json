@@ -1,0 +1,17 @@
+{
+    "configurations": [
+        {
+            "name": "MSYS2-MinGW64",
+            "includePath": [
+                "${workspaceFolder}/**",
+                "C:/msys64/mnGW32/mingw64/include/GL"
+            ],
+            "defines": [],
+            "compilerPath": "C:/msys64/mingw64/bin/g++.exe",
+            "cStandard": "c17",
+            "cppStandard": "c++17",
+            "intelliSenseMode": "windows-gcc-x64"
+        }
+    ],
+    "version": 4
+}

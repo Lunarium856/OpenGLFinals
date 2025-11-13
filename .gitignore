@@ -1,0 +1,11 @@
+# Ignore compiled executables and object files
+*.exe
+*.o
+
+# Ignore common library files
+*.dll
+*.lib
+*.a
+
+# Ignore the /lib/bin folder where you keep local copies
+lib/bin/
