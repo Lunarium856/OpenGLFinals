@@ -1,6 +1,6 @@
 #include <GL/glut.h>
 #include <iostream>
-#include <cmath>
+#include <vector>
 
 // --- Global variables for vertex and color data ---
 GLfloat g_vertex_data[36];
