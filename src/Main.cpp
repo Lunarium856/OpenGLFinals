@@ -10,6 +10,8 @@ GLubyte g_color_data[54];
 GLfloat g_translate_x = 0.0f;
 GLfloat g_translate_y = 0.0f;
 
+const int WINDOW_X = 1090;
+const int WINDOW_Y = 750;
 const int ROWS = 20;
 const int COLS = 10;
 
@@ -20,7 +22,9 @@ const float GRID_WIDTH = 1.8f;
 const float GRID_HEIGHT = 1.8f;
 const float CELL_PADDING = 0.005f;
 
-//grid area of tetris//
+/**
+ * @brief Draws the game grid
+ */
 void drawGrid(){ 
     glColor3f(0,0,0);
     glBegin(GL_LINES);
@@ -39,6 +43,9 @@ void drawGrid(){
     glEnd();
 }
 
+/**
+ * @brief Helper func to apply the correct piece colour
+ */
 void idToColor(int id, float &r, float &g, float &b) {
     switch (id) {
         case 1: r = 0.0f; g = 1.0f; b = 1.0f; break;   // cyan
@@ -129,8 +136,13 @@ void init() {
     fillTestPattern();
 }
 
+
 // INPUTS ARE BASED OFF OF THE DEFAULT SETTINGS ON TETR.IO
 // CURRENTLY ONLY SENDS PRINT STATEMENTS FOR DEBUGGING
+
+/**
+ * @brief Handles keyboard inputs for normal keys
+ */
 void normalKeys(unsigned char key, int x, int y) {
     switch (key) {
         case 'z': // ROTATE PIECE LEFT
@@ -154,6 +166,9 @@ void normalKeys(unsigned char key, int x, int y) {
     } glutPostRedisplay();
 }
 
+/**
+ * @brief Handles arrow key inputs
+ */
 void specialKeys(int key, int x, int y) {
     switch (key) {
         case GLUT_KEY_DOWN: // SOFT DROP
@@ -168,16 +183,29 @@ void specialKeys(int key, int x, int y) {
     } glutPostRedisplay();
 }
 
+/**
+ * @brief Prevents window rescaling at runtime
+ */
+void reshape(int w, int h) {
+    // If the window is resized, force it back to the original dimensions
+    if (w != WINDOW_X || h != WINDOW_Y) {
+        glutReshapeWindow(WINDOW_X, WINDOW_Y);
+    }
+}
+
 int main(int argc, char** argv) {
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_SINGLE | GLUT_RGB);
-    glutInitWindowSize(750, 750);
+    glutInitWindowSize(WINDOW_X, WINDOW_Y);
+    glutInitWindowPosition((glutGet(GLUT_SCREEN_WIDTH) - WINDOW_X) / 2, 100);
     glutCreateWindow("GLetris");
+
     init();
     glutDisplayFunc(display);
     glutKeyboardFunc(normalKeys);
     glutSpecialFunc(specialKeys);
-
+    glutReshapeFunc(reshape);
     glutMainLoop();
+
     return 0;
 }
