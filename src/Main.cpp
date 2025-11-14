@@ -324,7 +324,8 @@ void hardDrop()
     spawnPiece(rand() % 7 + 1); // spawn random piece
 }
 
-// rotate piece cw
+// PACHECK PO NG ROTATION T___T
+//  rotate piece cw
 void rotatePieceRight()
 {
     int oldRotation = currentPiece.rotation;
@@ -387,6 +388,7 @@ void init()
 
 // INPUTS ARE BASED OFF OF THE DEFAULT SETTINGS ON TETR.IO
 // CURRENTLY ONLY SENDS PRINT STATEMENTS FOR DEBUGGING
+// pacheck po how yung rotation + may logic error ata me dun, kindly revise nalang if ever -nads
 
 /**
  * @brief Handles keyboard inputs for normal keys
