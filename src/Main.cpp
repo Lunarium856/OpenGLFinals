@@ -1,5 +1,6 @@
 #include <GL/glut.h>
 #include <iostream>
+#include <cmath>
 
 // --- Global variables for vertex and color data ---
 GLfloat g_vertex_data[36];
@@ -19,49 +20,6 @@ const float GRID_WIDTH = 1.8f;
 const float GRID_HEIGHT = 1.8f;
 const float CELL_PADDING = 0.005f;
 
-void setupVertexData() {
-    float verts_x[6] = {0, -0.75, -0.75, 0, 0.75, 0.75};
-    float verts_y[6] = {-0.866, -0.433, 0.433, 0.866, 0.433, -0.433};
-    float origin_x = 0.0f;
-    float origin_y = 0.0f;
-    int vertex_idx = 0; // for g_vertex_data
-    int color_idx = 0;  // for g_color_data
-
-    GLubyte current_r, current_g, current_b;
-
-    for (int i = 0; i < 6; i++) {
-        if ((i) % 2 == 0) {
-            current_r = 0;
-            current_g = 255 - (i * 40);
-            current_b = 218 - (i * 30);
-        }
-
-        // Handle the wrap-around for the last triangle
-        int next_i = (i == 5) ? 0 : i + 1;
-
-        // --- Add vertices for one triangle ---
-        // Vert 1: (verts_x[i], verts_y[i])
-        g_vertex_data[vertex_idx++] = verts_x[i];
-        g_vertex_data[vertex_idx++] = verts_y[i];
-        g_color_data[color_idx++] = current_r;
-        g_color_data[color_idx++] = current_g;
-        g_color_data[color_idx++] = current_b;
-
-        // Vert 2: (verts_x[next_i], verts_y[next_i])
-        g_vertex_data[vertex_idx++] = verts_x[next_i];
-        g_vertex_data[vertex_idx++] = verts_y[next_i];
-        g_color_data[color_idx++] = current_r;
-        g_color_data[color_idx++] = current_g;
-        g_color_data[color_idx++] = current_b;
-
-        // Vert 3: (origin_x, origin_y)
-        g_vertex_data[vertex_idx++] = origin_x;
-        g_vertex_data[vertex_idx++] = origin_y;
-        g_color_data[color_idx++] = current_r;
-        g_color_data[color_idx++] = current_g;
-        g_color_data[color_idx++] = current_b;
-    }
-}
 //grid area of tetris//
 void drawGrid(){ 
     glColor3f(0,0,0);
@@ -145,9 +103,6 @@ void fillTestPattern() {
     board[pr+1][pc+1] = 2;
 }
 
-
-
-
 void display() {
     glClear(GL_COLOR_BUFFER_BIT);
     glLineWidth(3.0); 
@@ -171,7 +126,6 @@ void display() {
 
 void init() {
     glClearColor(0.8, 0.8, 0.8, 1.0);
-    setupVertexData();
     fillTestPattern();
 }
 
@@ -218,7 +172,7 @@ int main(int argc, char** argv) {
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_SINGLE | GLUT_RGB);
     glutInitWindowSize(750, 750);
-    glutCreateWindow("Ito nalang tempshits");
+    glutCreateWindow("GLetris");
     init();
     glutDisplayFunc(display);
     glutKeyboardFunc(normalKeys);
