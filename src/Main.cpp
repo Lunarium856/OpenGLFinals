@@ -12,7 +12,7 @@ GLubyte g_color_data[54];
 
 const int WINDOW_X = 1090;
 const int WINDOW_Y = 750;
-const int ROWS = 20;
+const int ROWS = 22;
 const int COLS = 10;
 
 int level = 1;
@@ -129,15 +129,19 @@ void drawGrid() {
     glColor3f(0, 0, 0);
     glBegin(GL_LINES);
 
+      const int VISIBLE_ROWS = ROWS - 2; // allowance at top for spawning pieces
+      const float GRID_TOP_VISIBLE = GRID_BOTTOM + (VISIBLE_ROWS * CELL_SIZE); // top of visible grid
+
     for (int c = 0; c <= COLS; c++) { // Vertical lines
         // new calculated constants
         float x = GRID_LEFT + (c * CELL_SIZE);
+
         glVertex2f(x, GRID_BOTTOM);
-        glVertex2f(x, GRID_BOTTOM + GRID_HEIGHT); // draw to top of grid
+        glVertex2f(x, GRID_TOP_VISIBLE); // draw to top of grid
         
     }
-    
-    for (int r = 0; r <= ROWS; r++) { // Horizontal Lines
+
+    for (int r = 0; r <= VISIBLE_ROWS; r++) { // Horizontal Lines
         // new calculated constants
         float y = GRID_BOTTOM + (r * CELL_SIZE);
         glVertex2f(GRID_LEFT, y);
@@ -151,7 +155,9 @@ void drawCells() {
     float cellW = GRID_WIDTH / COLS;
     float cellH = GRID_HEIGHT / ROWS;
 
-    for (int r = 0; r < ROWS; r++) {
+    const int VISIBLE_ROWS = ROWS - 2;
+     // allowance at top for spawning pieces
+    for (int r = 0; r < VISIBLE_ROWS; r++) {
         for (int c = 0; c < COLS; c++) {
             int id = board[r][c];
             if (id == 0) continue;
@@ -300,7 +306,7 @@ void spawnPiece(int type){
     nextPiece.y = 0;
 
     currentPiece.x = COLS / 2 - 1;
-    currentPiece.y = ROWS - 2;
+    currentPiece.y = ROWS - 3;
     currentPiece.rotation = 0;
 
     if(!isValidPosition(currentPiece)){
@@ -511,6 +517,7 @@ void specialKeys(int key, int x, int y) {
                 lockPiece();
                 spawnPiece(0);
             }
+        
             break;
         case GLUT_KEY_LEFT: // MOVE PIECE LEFT
             movePieceLeft();
