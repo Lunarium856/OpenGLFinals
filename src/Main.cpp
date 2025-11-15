@@ -179,10 +179,6 @@ void drawCells() {
     }
 }
 
-// =========== EXTRA UI =========== //
-// for scoring system & shit
-// (todo)
-
 // =========== GAMEPLAY =========== //
 
 /*** @brief draw the current falling piece */
@@ -264,11 +260,18 @@ void checkFullLines() {
             }
             score += (100 * level);
             linesCleared++;
+            std::cout << linesCleared << "\n";
             r--;
 
             if (linesCleared >= 15 + (level * 5)) {
                 level++;
                 linesCleared = 0;
+                if (tickValue > 400) {
+                    tickValue -= 100;
+                }
+                std::cout << level << "\n";
+                std::cout << linesCleared << "\n";
+                std::cout << tickValue << "\n";
             }
         }
     }
@@ -312,12 +315,14 @@ void movePieceLeft() { // move piece to left
     currentPiece.x--;
     if (!isValidPosition(currentPiece))
         currentPiece.x++; // undo move
+    std::cout << "Move Piece Left\n";
 }
 
 void movePieceRight() { // move piece to right
     currentPiece.x++;
     if (!isValidPosition(currentPiece))
         currentPiece.x--; // undo move
+    std::cout << "Move Piece Right\n";
 }
 
 /*** @brief Increment downward piece movement */
@@ -328,12 +333,14 @@ bool movePieceDown() {
         return false;     // can't move down
     }
     return true; // moved successfully
+    std::cout << "Soft drop\n";
 }
 
 void hardDrop() { // space drop
     while(movePieceDown()); 
     lockPiece();
-    spawnPiece(0); 
+    spawnPiece(0);
+    std::cout << "Hard drop\n";
 }
 
 // PACHECK PO NG ROTATION T___T
@@ -343,6 +350,7 @@ void rotatePieceRight() { // rotate piece cw
     currentPiece.rotation = (currentPiece.rotation + 1) % 4;
     if (!isValidPosition(currentPiece))
         currentPiece.rotation = oldRotation; // undo rotation
+    std::cout << "Rotate Piece Right\n";
 }
 
 void rotatePieceLeft() { // rotate piece countercw
@@ -351,6 +359,7 @@ void rotatePieceLeft() { // rotate piece countercw
 
     if (!isValidPosition(currentPiece))
         currentPiece.rotation = oldRotation; // undo rotation
+    std::cout << "Rotate Piece Left\n";
 }
 
 void rotatePiece180() { // rotate piece 180
@@ -359,8 +368,10 @@ void rotatePiece180() { // rotate piece 180
 
     if (!isValidPosition(currentPiece))
         currentPiece.rotation = oldRotation; // undo rotation
+    std::cout << "Rotate Piece 180\n";
 }
 
+// =========== EXTRA UI =========== //
 
 /*** @brief Draw score and next piece in top-left corner */
 void drawScore(){
@@ -468,15 +479,12 @@ void normalKeys(unsigned char key, int x, int y) {
     if (gameOver == false) {
         switch (key) {
         case 'z': // ROTATE PIECE LEFT
-            std::cout << "Rotate piece left\n";
             rotatePieceLeft();
             break;
         case 'x': // ROTATE PIECE RIGHT
-            std::cout << "Rotate piece right\n";
             rotatePieceRight();
             break;
         case 'a': // ROTATE PIECE 180
-            std::cout << "Rotate piece 180\n";
             rotatePiece180();
             break;
         case 'c':
@@ -485,7 +493,6 @@ void normalKeys(unsigned char key, int x, int y) {
             // todo
             break;
         case ' ': // ROTATE PIECE RIGHT
-            std::cout << "Hard drop\n";
             hardDrop();
             break;
         case 27: // PAUSE GAME
@@ -500,18 +507,15 @@ void specialKeys(int key, int x, int y) {
     if (gameOver == false) {
         switch (key) {
         case GLUT_KEY_DOWN: // SOFT DROP
-            std::cout << "Soft drop\n";
             if (!movePieceDown()) {
                 lockPiece();
                 spawnPiece(0);
             }
             break;
         case GLUT_KEY_LEFT: // MOVE PIECE LEFT
-            std::cout << "Move piece left\n";
             movePieceLeft();
             break;
         case GLUT_KEY_RIGHT: // MOVE PIECE RIGHT
-            std::cout << "Move piece right\n";
             movePieceRight();
             break;
         }
