@@ -195,7 +195,7 @@ void drawCells()
         }
     }
 }
-
+/*
 void fillTestPattern()
 {
     // clear
@@ -214,6 +214,7 @@ void fillTestPattern()
     board[pr + 1][pc] = 2;
     board[pr + 1][pc + 1] = 2;
 }
+*/
 
 // checks if current piece position is valid
 bool isValidPosition(const TetrisPiece &piece)
