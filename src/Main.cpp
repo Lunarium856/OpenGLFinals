@@ -1,6 +1,5 @@
 #include <GL/glut.h>
 #include <iostream>
-#include <vector>
 #include <cstdlib>
 #include <ctime>
 
@@ -16,6 +15,7 @@ const int WINDOW_X = 1090;
 const int WINDOW_Y = 750;
 const int ROWS = 20;
 const int COLS = 10;
+bool gameOver = false;
 
 int board[ROWS][COLS];
 const float CELL_SIZE = 0.08f; // single square cells's width and height 
@@ -34,144 +34,123 @@ struct TetrisPiece
     int x, y;     // position on grid (column, row)
 };
 
-// active piece
-TetrisPiece currentPiece;
+TetrisPiece currentPiece; // active piece
 
 // TetrisPiece shapes [type, rotation, 4 blocks/piece, xy offset]
 int SHAPES[7][4][4][2] = {
-    // l piece (cyan)
-    {
-        {{0, 0}, {1, 0}, {2, 0}, {3, 0}}, // rotation 0
-        {{2, 0}, {2, 1}, {2, 2}, {2, 3}}, // rotation 1
-        {{0, 2}, {1, 2}, {2, 2}, {3, 2}}, // rotation 2
-        {{1, 0}, {1, 1}, {1, 2}, {1, 3}}  // rotation 3
-    },
-    // square piece (yellow)
-    {
-        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},
-        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},
-        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},
-        {{0, 0}, {1, 0}, {0, 1}, {1, 1}}},
-    // T piece (magenta)
-    {
-        {{1, 0}, {0, 1}, {1, 1}, {2, 1}},
-        {{1, 0}, {1, 1}, {2, 1}, {1, 2}},
-        {{0, 1}, {1, 1}, {2, 1}, {1, 2}},
-        {{1, 0}, {0, 1}, {1, 1}, {1, 2}}},
-    // S piece (green)
-    {
+    { // Square piece (yellow)
+        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},  // rotation 0
+        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},  // rotation 1
+        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},  // rotation 2
+        {{0, 0}, {1, 0}, {0, 1}, {1, 1}}}, // rotation 3
+    { // I piece (cyan)
+        {{0, 0}, {1, 0}, {2, 0}, {3, 0}}, 
+        {{2, 0}, {2, 1}, {2, 2}, {2, 3}},
+        {{0, 2}, {1, 2}, {2, 2}, {3, 2}},
+        {{1, 0}, {1, 1}, {1, 2}, {1, 3}}},
+    { // S piece (green)
         {{1, 0}, {2, 0}, {0, 1}, {1, 1}},
         {{1, 0}, {1, 1}, {2, 1}, {2, 2}},
         {{1, 1}, {2, 1}, {0, 2}, {1, 2}},
         {{0, 0}, {0, 1}, {1, 1}, {1, 2}}},
-    // Z piece (red)
-    {
+    { // Z piece (red)
         {{0, 0}, {1, 0}, {1, 1}, {2, 1}},
         {{2, 0}, {1, 1}, {2, 1}, {1, 2}},
         {{0, 1}, {1, 1}, {1, 2}, {2, 2}},
         {{1, 0}, {0, 1}, {1, 1}, {0, 2}}},
-    // J piece (blue)
-    {
+    { // T piece (magenta)
+        {{1, 0}, {0, 1}, {1, 1}, {2, 1}},
+        {{1, 0}, {1, 1}, {2, 1}, {1, 2}},
+        {{0, 1}, {1, 1}, {2, 1}, {1, 2}},
+        {{1, 0}, {0, 1}, {1, 1}, {1, 2}}},
+    { // J piece (blue)
         {{0, 0}, {0, 1}, {1, 1}, {2, 1}},
         {{1, 0}, {2, 0}, {1, 1}, {1, 2}},
         {{0, 1}, {1, 1}, {2, 1}, {2, 2}},
         {{1, 0}, {1, 1}, {0, 2}, {1, 2}}},
-    // L piece (orange)
-    {
+    { // L piece (orange)
         {{2, 0}, {0, 1}, {1, 1}, {2, 1}},
         {{1, 0}, {1, 1}, {1, 2}, {2, 2}},
         {{0, 1}, {1, 1}, {2, 1}, {0, 2}},
         {{0, 0}, {1, 0}, {1, 1}, {1, 2}}}};
 
-/**
- * @brief Draws the game grid
+/*** @brief Helper func to apply the correct piece colour
+ *   @param id = piece id | r, g, b = RGB values of piece
  */
-void drawGrid()
-{
+void idToColor(int id, float &r, float &g, float &b) {
+    switch (id) {
+        case 1: // yellow
+            r = 1.0f;
+            g = 1.0f;
+            b = 0.0f;
+            break;
+        case 2: // cyan
+            r = 0.0f;
+            g = 1.0f;
+            b = 1.0f;
+            break;
+        case 3: // green
+            r = 1.0f;
+            g = 0.0f;
+            b = 0.0f;
+            break;
+        case 4: // red
+            r = 0.0f;
+            g = 1.0f;
+            b = 0.0f;
+            break;
+        case 5: // magenta
+            r = 1.0f;
+            g = 0.0f;
+            b = 1.0f;
+            break;
+        case 6: // blue
+            r = 1.0f;
+            g = 0.5f;
+            b = 0.0f;
+            break;
+        case 7: // orange
+            r = 0.3216f; 
+            g = 0.2549f;
+            b = 0.6431f;
+            break;
+        default: // gray (empty)
+            r = g = b = 0.6f;
+            break;
+    }
+}
+
+/*** @brief Draws the game grid */
+void drawGrid() {
     glColor3f(0, 0, 0);
     glBegin(GL_LINES);
 
-    // vertical lines
-    for (int c = 0; c <= COLS; c++)
-    {
+    for (int c = 0; c <= COLS; c++) { // vertical lines
         // new calculated constants
         float x = GRID_LEFT + (c * CELL_SIZE);
         glVertex2f(x, GRID_BOTTOM);
         glVertex2f(x, GRID_BOTTOM + GRID_HEIGHT); // draw to top of grid
         
     }
-    // Horizontal Lines
-    for (int r = 0; r <= ROWS; r++)
-    {
+    
+    for (int r = 0; r <= ROWS; r++) { // Horizontal Lines
         // new calculated constants
         float y = GRID_BOTTOM + (r * CELL_SIZE);
         glVertex2f(GRID_LEFT, y);
         glVertex2f(GRID_LEFT + GRID_WIDTH, y); // draw to right of grid
-       
     }
     glEnd();
 }
 
-/**
- * @brief Helper func to apply the correct piece colour
- */
-void idToColor(int id, float &r, float &g, float &b)
-{
-    switch (id)
-    {
-    case 1:
-        r = 0.0f;
-        g = 1.0f;
-        b = 1.0f;
-        break; // cyan
-    case 2:
-        r = 0.0f;
-        g = 0.0f;
-        b = 1.0f;
-        break; // blue
-    case 3:
-        r = 1.0f;
-        g = 0.5f;
-        b = 0.0f;
-        break; // orange
-    case 4:
-        r = 1.0f;
-        g = 1.0f;
-        b = 0.0f;
-        break; // yellow
-    case 5:
-        r = 0.0f;
-        g = 1.0f;
-        b = 0.0f;
-        break; // green
-    case 6:
-        r = 1.0f;
-        g = 0.0f;
-        b = 1.0f;
-        break; // magenta
-    case 7:
-        r = 1.0f;
-        g = 0.0f;
-        b = 0.0f;
-        break; // red
-    default:
-        r = g = b = 0.6f;
-        break; // gray (empty)
-    }
-}
-
-void drawCells()
-{
+/*** @brief KINDLY ADD A DOCSTRING TO THIS BC IM NOT ENTIRELY SURE WHAT THIS DOES -tino */
+void drawCells() {
     float cellW = GRID_WIDTH / COLS;
     float cellH = GRID_HEIGHT / ROWS;
 
-    for (int r = 0; r < ROWS; r++)
-    {
-        for (int c = 0; c < COLS; c++)
-        {
+    for (int r = 0; r < ROWS; r++) {
+        for (int c = 0; c < COLS; c++) {
             int id = board[r][c];
-            if (id == 0)
-                continue;
+            if (id == 0) continue;
 
             float cr, cg, cb;
             idToColor(id, cr, cg, cb);
@@ -195,28 +174,8 @@ void drawCells()
         }
     }
 }
-/*
-void fillTestPattern()
-{
-    // clear
-    for (int r = 0; r < ROWS; ++r)
-        for (int c = 0; c < COLS; ++c)
-            board[r][c] = 0;
 
-    // test: full bottom row with id=1
-    for (int c = 0; c < COLS; ++c)
-        board[0][c] = 1;
-
-    // test: a 2x2 square at row 8, col 4 with id=2
-    int pr = 8, pc = 4;
-    board[pr][pc] = 2;
-    board[pr][pc + 1] = 2;
-    board[pr + 1][pc] = 2;
-    board[pr + 1][pc + 1] = 2;
-}
-*/
-
-// checks if current piece position is valid
+/*** @brief checks if current piece position is valid */
 bool isValidPosition(const TetrisPiece &piece)
 {
     for (int i = 0; i < 4; i++)
@@ -235,9 +194,8 @@ bool isValidPosition(const TetrisPiece &piece)
     return true;
 }
 
-// draw current falling
-void drawCurrentPiece()
-{
+/*** @brief draw current falling */
+void drawCurrentPiece() {
     float cellW = GRID_WIDTH / COLS;
     float cellH = GRID_HEIGHT / ROWS;
 
@@ -267,11 +225,9 @@ void drawCurrentPiece()
     }
 }
 
-// locks piece on the grid
-void lockPiece()
-{
-    for (int i = 0; i < 4; i++)
-    {
+/*** @brief locks piece on the grid */
+void lockPiece() {
+    for (int i = 0; i < 4; i++) {
         int blockX = currentPiece.x + SHAPES[currentPiece.type - 1][currentPiece.rotation][i][0];
         int blockY = currentPiece.y + SHAPES[currentPiece.type - 1][currentPiece.rotation][i][1];
 
@@ -280,52 +236,41 @@ void lockPiece()
     }
 }
 
-// create new falling piece
-void spawnPiece(int type)
-{
+void spawnPiece(int type) { // create new falling piece
     currentPiece.type = type;
     currentPiece.rotation = 0;
     currentPiece.x = COLS / 2 - 1;
     currentPiece.y = ROWS - 2;
 
-    if (!isValidPosition(currentPiece))
-    {
+    if (!isValidPosition(currentPiece)) {
+        gameOver = true;
         std::cout << "GAME OVER!\n";
         // to do: handle game over ??
     }
 }
 
-// move piece to left
-void movePieceLeft()
-{
+void movePieceLeft() { // move piece to left
     currentPiece.x--;
     if (!isValidPosition(currentPiece))
         currentPiece.x++; // undo move
 }
 
-// move piece to right
-void movePieceRight()
-{
+void movePieceRight() { // move piece to right
     currentPiece.x++;
     if (!isValidPosition(currentPiece))
         currentPiece.x--; // undo move
 }
 
-// soft drop down
-bool movePieceDown()
-{
+bool movePieceDown() { // soft drop down
     currentPiece.y--;
-    if (!isValidPosition(currentPiece))
-    {
+    if (!isValidPosition(currentPiece)) {
         currentPiece.y++; // undo move
         return false;     // can't move down
     }
     return true; // moved successfully
 }
 
-// space drop
-void hardDrop()
-{
+void hardDrop() { // space drop
     while (movePieceDown())
         ;
     lockPiece();
@@ -333,9 +278,8 @@ void hardDrop()
 }
 
 // PACHECK PO NG ROTATION T___T
-//  rotate piece cw
-void rotatePieceRight()
-{
+// TODO: Adjust rotation logic, remove rotation collision detection for the top of the grid
+void rotatePieceRight() { // rotate piece cw
     int oldRotation = currentPiece.rotation;
     currentPiece.rotation = (currentPiece.rotation + 1) % 4;
 
@@ -343,9 +287,7 @@ void rotatePieceRight()
         currentPiece.rotation = oldRotation; // undo rotation
 }
 
-// rotate piece countercw
-void rotatePieceLeft()
-{
+void rotatePieceLeft() { // rotate piece countercw
     int oldRotation = currentPiece.rotation;
     currentPiece.rotation = (currentPiece.rotation - 1 + 4) % 4;
 
@@ -353,9 +295,7 @@ void rotatePieceLeft()
         currentPiece.rotation = oldRotation; // undo rotation
 }
 
-// rotate piece 180
-void rotatePiece180()
-{
+void rotatePiece180() { // rotate piece 180
     int oldRotation = currentPiece.rotation;
     currentPiece.rotation = (currentPiece.rotation + 2) % 4;
 
@@ -363,8 +303,7 @@ void rotatePiece180()
         currentPiece.rotation = oldRotation; // undo rotation
 }
 
-void display()
-{
+void display() {
     glClear(GL_COLOR_BUFFER_BIT);
     glLineWidth(3.0);
 
@@ -386,10 +325,8 @@ void display()
     glFlush();
 }
 
-void init()
-{
+void init() {
     glClearColor(0.8, 0.8, 0.8, 1.0);
-   // fillTestPattern();
     srand(time(NULL));
     spawnPiece(rand() % 7 + 1); // random piece spawn
 }
@@ -398,100 +335,75 @@ void init()
 // CURRENTLY ONLY SENDS PRINT STATEMENTS FOR DEBUGGING
 // pacheck po how yung rotation + may logic error ata me dun, kindly revise nalang if ever -nads
 
-/**
- * @brief Handles keyboard inputs for normal keys
- */
-void normalKeys(unsigned char key, int x, int y)
-{
-    switch (key)
-    {
-    case 'z': // ROTATE PIECE LEFT
-        std::cout << "Rotate piece left\n";
-        rotatePieceLeft();
-        break;
-    case 'x': // ROTATE PIECE RIGHT
-        std::cout << "Rotate piece right\n";
-        rotatePieceRight();
-        break;
-    case 'a': // ROTATE PIECE 180
-        std::cout << "Rotate piece 180\n";
-        rotatePiece180();
-        break;
-    case 'v':                               // SWAP STORED PIECE
-        std::cout << "Swap stored piece\n"; // ewan ko pa rito xd - nads
-        break;
-    case ' ': // ROTATE PIECE RIGHT
-        std::cout << "Hard drop\n";
-        hardDrop();
-        break;
-    case 27: // PAUSE GAME
-        std::cout << "Pause Game\n";
-        break;
-    }
-    glutPostRedisplay();
-}
-
-/**
- * @brief Handles arrow key inputs
- */
-void specialKeys(int key, int x, int y)
-{
-    switch (key)
-    {
-    case GLUT_KEY_DOWN: // SOFT DROP
-        std::cout << "Soft drop\n";
-        if (!movePieceDown()) // ADD THESE LINES
-        {
-            lockPiece();
-            spawnPiece(rand() % 7 + 1);
+/*** @brief Handles keyboard inputs for normal keys */
+void normalKeys(unsigned char key, int x, int y) {
+    if (gameOver == false) {
+        switch (key) {
+        case 'z': // ROTATE PIECE LEFT
+            std::cout << "Rotate piece left\n";
+            rotatePieceLeft();
+            break;
+        case 'x': // ROTATE PIECE RIGHT
+            std::cout << "Rotate piece right\n";
+            rotatePieceRight();
+            break;
+        case 'a': // ROTATE PIECE 180
+            std::cout << "Rotate piece 180\n";
+            rotatePiece180();
+            break;
+        case 'v':                               // SWAP STORED PIECE
+            std::cout << "Swap stored piece\n"; // ewan ko pa rito xd - nads
+            break;
+        case ' ': // ROTATE PIECE RIGHT
+            std::cout << "Hard drop\n";
+            hardDrop();
+            break;
+        case 27: // PAUSE GAME
+            std::cout << "Pause Game\n";
+            break;
         }
-        break;
-    case GLUT_KEY_LEFT: // MOVE PIECE LEFT
-        std::cout << "Move piece left\n";
-        movePieceLeft();
-        break;
-    case GLUT_KEY_RIGHT: // MOVE PIECE RIGHT
-        std::cout << "Move piece right\n";
-        movePieceRight();
-        break;
-    }
-    glutPostRedisplay();
+    } glutPostRedisplay();
 }
 
-/**
- * @brief Handles window resizing and sets up the coordinate system.
- */
-void reshape(int w, int h)
-{
-    // if the window is resized, force it back to the original dimensions
-    if (w != WINDOW_X || h != WINDOW_Y)
-    {
+/*** @brief Handles arrow key inputs */
+void specialKeys(int key, int x, int y) {
+    if (gameOver == false) {
+        switch (key) {
+        case GLUT_KEY_DOWN: // SOFT DROP
+            std::cout << "Soft drop\n";
+            if (!movePieceDown()) {
+                lockPiece();
+                spawnPiece(rand() % 7 + 1);
+            }
+            break;
+        case GLUT_KEY_LEFT: // MOVE PIECE LEFT
+            std::cout << "Move piece left\n";
+            movePieceLeft();
+            break;
+        case GLUT_KEY_RIGHT: // MOVE PIECE RIGHT
+            std::cout << "Move piece right\n";
+            movePieceRight();
+            break;
+        }
+    } glutPostRedisplay();
+}
+
+/*** @brief Handles window resizing and sets up the coordinate system. */
+void reshape(int w, int h) {
+    if (w != WINDOW_X || h != WINDOW_Y) {
         glutReshapeWindow(WINDOW_X, WINDOW_Y);
         return; // get called again with the correct dimensions
     }
-
-    // set viewport to be the entire window
     glViewport(0, 0, w, h);
-
-    //calculate aspect ratio
     float aspect = (float)w / (float)h;
-
-    // set up projection matrix
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    // et the coordinate system to match the window's aspect ratio
-    // this makes a 0.1 x 0.1 square on screen
     glOrtho(-aspect, aspect, -1.0, 1.0, -1.0, 1.0);
-
-    // switch back to the modelview matrix
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
-
 }
 
-
-int main(int argc, char **argv)
-{
+int main(int argc, char **argv) {
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_SINGLE | GLUT_RGB);
     glutInitWindowSize(WINDOW_X, WINDOW_Y);
