@@ -1,13 +1,12 @@
 #include <GL/glut.h>
 #include <iostream>
 #include <cstdlib>
-#include <ctime>
+#include <chrono>
+#include <thread>
 
-// --- Global variables for vertex and color data ---
+// =========== GLOBALS =========== //
 GLfloat g_vertex_data[36];
 GLubyte g_color_data[54];
-
-// --- Global variables for object translation ---
 GLfloat g_translate_x = 0.0f;
 GLfloat g_translate_y = 0.0f;
 
@@ -15,6 +14,10 @@ const int WINDOW_X = 1090;
 const int WINDOW_Y = 750;
 const int ROWS = 20;
 const int COLS = 10;
+
+int level = 1;
+int score = 0000;
+std::chrono::milliseconds tickSpeed(1500); 
 bool gameOver = false;
 
 int board[ROWS][COLS];
@@ -25,16 +28,14 @@ const float GRID_LEFT = -GRID_WIDTH / 2.0f; // Centering the grid sa screen
 const float GRID_BOTTOM = -GRID_HEIGHT / 2.0f;
 const float CELL_PADDING = 0.001f; // make padding smaller
 
-
-// TetrisPiece struct for the diff pieces -nads
-struct TetrisPiece
+struct TetrisPiece // TetrisPiece struct for the diff pieces -nads
 {
     int type;     // 1-7 for the diff shapes
     int rotation; // for future rotation of piece; left, right, 180
     int x, y;     // position on grid (column, row)
 };
 
-TetrisPiece currentPiece; // active piece
+TetrisPiece currentPiece, heldPiece; // active piece, heldPiece
 
 // TetrisPiece shapes [type, rotation, 4 blocks/piece, xy offset]
 int SHAPES[7][4][4][2] = {
@@ -115,10 +116,12 @@ void idToColor(int id, float &r, float &g, float &b) {
             b = 0.6431f;
             break;
         default: // gray (empty)
-            r = g = b = 0.6f;
+            r = g = b = 0.2f;
             break;
     }
 }
+
+// =========== GAME GRID =========== // 
 
 /*** @brief Draws the game grid */
 void drawGrid() {
@@ -174,6 +177,12 @@ void drawCells() {
         }
     }
 }
+
+// =========== EXTRA UI =========== //
+// for scoring system & shit
+// (todo)
+
+// =========== GAME LOGIC =========== //
 
 /*** @brief checks if current piece position is valid */
 bool isValidPosition(const TetrisPiece &piece)
@@ -244,10 +253,13 @@ void spawnPiece(int type) { // create new falling piece
 
     if (!isValidPosition(currentPiece)) {
         gameOver = true;
+        glClearColor(0.3333, 0.1176, 0.1176, 1.0);
         std::cout << "GAME OVER!\n";
         // to do: handle game over ??
     }
 }
+
+// =========== INPUT FUNCTIONALITY =========== //
 
 void movePieceLeft() { // move piece to left
     currentPiece.x--;
@@ -261,7 +273,8 @@ void movePieceRight() { // move piece to right
         currentPiece.x--; // undo move
 }
 
-bool movePieceDown() { // soft drop down
+/*** @brief Increment downward piece movement */
+bool movePieceDown() {
     currentPiece.y--;
     if (!isValidPosition(currentPiece)) {
         currentPiece.y++; // undo move
@@ -303,36 +316,7 @@ void rotatePiece180() { // rotate piece 180
         currentPiece.rotation = oldRotation; // undo rotation
 }
 
-void display() {
-    glClear(GL_COLOR_BUFFER_BIT);
-    glLineWidth(3.0);
-
-    glPushMatrix();
-    glTranslatef(g_translate_x, g_translate_y, 0.0f);
-
-    glEnableClientState(GL_VERTEX_ARRAY);
-    glEnableClientState(GL_COLOR_ARRAY);
-    glVertexPointer(2, GL_FLOAT, 0, g_vertex_data);
-    glColorPointer(3, GL_UNSIGNED_BYTE, 0, g_color_data);
-    glDrawArrays(GL_TRIANGLES, 0, 18);
-    glDisableClientState(GL_COLOR_ARRAY);
-    glDisableClientState(GL_VERTEX_ARRAY);
-
-    glPopMatrix();
-    drawCells();
-    drawCurrentPiece();
-    drawGrid();
-    glFlush();
-}
-
-void init() {
-    glClearColor(0.8, 0.8, 0.8, 1.0);
-    srand(time(NULL));
-    spawnPiece(rand() % 7 + 1); // random piece spawn
-}
-
 // INPUTS ARE BASED OFF OF THE DEFAULT SETTINGS ON TETR.IO
-// CURRENTLY ONLY SENDS PRINT STATEMENTS FOR DEBUGGING
 // pacheck po how yung rotation + may logic error ata me dun, kindly revise nalang if ever -nads
 
 /*** @brief Handles keyboard inputs for normal keys */
@@ -353,6 +337,7 @@ void normalKeys(unsigned char key, int x, int y) {
             break;
         case 'v':                               // SWAP STORED PIECE
             std::cout << "Swap stored piece\n"; // ewan ko pa rito xd - nads
+            // todo
             break;
         case ' ': // ROTATE PIECE RIGHT
             std::cout << "Hard drop\n";
@@ -388,6 +373,46 @@ void specialKeys(int key, int x, int y) {
     } glutPostRedisplay();
 }
 
+/*** @brief Main game tick callback */
+void gameTick(int value) {
+    if (gameOver == false) {
+        if (!movePieceDown()) {
+            lockPiece();
+            spawnPiece(rand() % 7 + 1);
+        }
+        glutPostRedisplay();
+        glutTimerFunc(tickSpeed.count(), gameTick, 0);
+    }
+}
+
+void display() {
+    glClear(GL_COLOR_BUFFER_BIT);
+    glLineWidth(3.0);
+
+    glPushMatrix();
+    glTranslatef(g_translate_x, g_translate_y, 0.0f);
+
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
+    glVertexPointer(2, GL_FLOAT, 0, g_vertex_data);
+    glColorPointer(3, GL_UNSIGNED_BYTE, 0, g_color_data);
+    glDrawArrays(GL_TRIANGLES, 0, 18);
+    glDisableClientState(GL_COLOR_ARRAY);
+    glDisableClientState(GL_VERTEX_ARRAY);
+
+    glPopMatrix();
+    drawCells();
+    drawCurrentPiece();
+    drawGrid();
+    glFlush();
+}
+
+void init() {
+    glClearColor(0.1961, 0.2000, 0.2235, 1.0);
+    srand(time(NULL));
+    spawnPiece(rand() % 7 + 1); // random piece spawn
+}
+
 /*** @brief Handles window resizing and sets up the coordinate system. */
 void reshape(int w, int h) {
     if (w != WINDOW_X || h != WINDOW_Y) {
@@ -415,6 +440,7 @@ int main(int argc, char **argv) {
     glutKeyboardFunc(normalKeys);
     glutSpecialFunc(specialKeys);
     glutReshapeFunc(reshape);
+    glutTimerFunc(tickSpeed.count(), gameTick, 0);
     glutMainLoop();
 
     return 0;
