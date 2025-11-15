@@ -17,7 +17,9 @@ const int COLS = 10;
 
 int level = 1;
 int score = 0;
-std::chrono::milliseconds tickSpeed(1500); 
+int linesCleared = 0;
+int tickValue = 1500;
+std::chrono::milliseconds tickSpeed(tickValue);
 bool gameOver = false;
 
 int board[ROWS][COLS];
@@ -261,7 +263,13 @@ void checkFullLines() {
                 board[ROWS-1][col]=0;
             }
             score += (100 * level);
+            linesCleared++;
             r--;
+
+            if (linesCleared >= 15 + (level * 5)) {
+                level++;
+                linesCleared = 0;
+            }
         }
     }
 }
