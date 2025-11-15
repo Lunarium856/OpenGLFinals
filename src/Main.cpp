@@ -1,438 +1,366 @@
 #include <GL/glut.h>
 #include <iostream>
 #include <cstdlib>
-#include <chrono>
+#include <ctime>
+#include <string>
 #include <thread>
+#include <chrono>
 
-// =========== GLOBALS =========== //
+// --- Global variables ---
 GLfloat g_vertex_data[36];
 GLubyte g_color_data[54];
-GLfloat g_translate_x = 0.0f;
-GLfloat g_translate_y = 0.0f;
 
-const int WINDOW_X = 1090;
-const int WINDOW_Y = 750;
+const int WINDOW_X = 800;
+const int WINDOW_Y = 800;
 const int ROWS = 20;
 const int COLS = 10;
-
-int level = 1;
-int score = 0000;
-std::chrono::milliseconds tickSpeed(1500); 
 bool gameOver = false;
 
 int board[ROWS][COLS];
-const float CELL_SIZE = 0.08f; // single square cells's width and height 
-const float GRID_WIDTH = COLS * CELL_SIZE; // Calculating grid dimensions from cell size
+const float CELL_SIZE = 0.08f;
+const float GRID_WIDTH = COLS * CELL_SIZE;
 const float GRID_HEIGHT = ROWS * CELL_SIZE;
-const float GRID_LEFT = -GRID_WIDTH / 2.0f; // Centering the grid sa screen
+const float GRID_LEFT = -GRID_WIDTH / 2.0f;
 const float GRID_BOTTOM = -GRID_HEIGHT / 2.0f;
-const float CELL_PADDING = 0.001f; // make padding smaller
+const float CELL_PADDING = 0.001f;
 
-struct TetrisPiece // TetrisPiece struct for the diff pieces -nads
-{
-    int type;     // 1-7 for the diff shapes
-    int rotation; // for future rotation of piece; left, right, 180
-    int x, y;     // position on grid (column, row)
+int score = 0;
+
+// Tetris piece structure
+struct TetrisPiece {
+    int type;
+    int rotation;
+    int x, y;
 };
 
-TetrisPiece currentPiece, heldPiece; // active piece, heldPiece
+TetrisPiece currentPiece;
+TetrisPiece nextPiece;
 
-// TetrisPiece shapes [type, rotation, 4 blocks/piece, xy offset]
+// Shapes [type][rotation][4 blocks][x,y]
 int SHAPES[7][4][4][2] = {
-    { // Square piece (yellow)
-        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},  // rotation 0
-        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},  // rotation 1
-        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},  // rotation 2
-        {{0, 0}, {1, 0}, {0, 1}, {1, 1}}}, // rotation 3
-    { // I piece (cyan)
-        {{0, 0}, {1, 0}, {2, 0}, {3, 0}}, 
-        {{2, 0}, {2, 1}, {2, 2}, {2, 3}},
-        {{0, 2}, {1, 2}, {2, 2}, {3, 2}},
-        {{1, 0}, {1, 1}, {1, 2}, {1, 3}}},
-    { // S piece (green)
-        {{1, 0}, {2, 0}, {0, 1}, {1, 1}},
-        {{1, 0}, {1, 1}, {2, 1}, {2, 2}},
-        {{1, 1}, {2, 1}, {0, 2}, {1, 2}},
-        {{0, 0}, {0, 1}, {1, 1}, {1, 2}}},
-    { // Z piece (red)
-        {{0, 0}, {1, 0}, {1, 1}, {2, 1}},
-        {{2, 0}, {1, 1}, {2, 1}, {1, 2}},
-        {{0, 1}, {1, 1}, {1, 2}, {2, 2}},
-        {{1, 0}, {0, 1}, {1, 1}, {0, 2}}},
-    { // T piece (magenta)
-        {{1, 0}, {0, 1}, {1, 1}, {2, 1}},
-        {{1, 0}, {1, 1}, {2, 1}, {1, 2}},
-        {{0, 1}, {1, 1}, {2, 1}, {1, 2}},
-        {{1, 0}, {0, 1}, {1, 1}, {1, 2}}},
-    { // J piece (blue)
-        {{0, 0}, {0, 1}, {1, 1}, {2, 1}},
-        {{1, 0}, {2, 0}, {1, 1}, {1, 2}},
-        {{0, 1}, {1, 1}, {2, 1}, {2, 2}},
-        {{1, 0}, {1, 1}, {0, 2}, {1, 2}}},
-    { // L piece (orange)
-        {{2, 0}, {0, 1}, {1, 1}, {2, 1}},
-        {{1, 0}, {1, 1}, {1, 2}, {2, 2}},
-        {{0, 1}, {1, 1}, {2, 1}, {0, 2}},
-        {{0, 0}, {1, 0}, {1, 1}, {1, 2}}}};
+    {{{0,0},{1,0},{0,1},{1,1}},{{0,0},{1,0},{0,1},{1,1}},{{0,0},{1,0},{0,1},{1,1}},{{0,0},{1,0},{0,1},{1,1}}},
+    {{{0,0},{1,0},{2,0},{3,0}},{{2,0},{2,1},{2,2},{2,3}},{{0,2},{1,2},{2,2},{3,2}},{{1,0},{1,1},{1,2},{1,3}}},
+    {{{1,0},{2,0},{0,1},{1,1}},{{1,0},{1,1},{2,1},{2,2}},{{1,1},{2,1},{0,2},{1,2}},{{0,0},{0,1},{1,1},{1,2}}},
+    {{{0,0},{1,0},{1,1},{2,1}},{{2,0},{1,1},{2,1},{1,2}},{{0,1},{1,1},{1,2},{2,2}},{{1,0},{0,1},{1,1},{0,2}}},
+    {{{1,0},{0,1},{1,1},{2,1}},{{1,0},{1,1},{2,1},{1,2}},{{0,1},{1,1},{2,1},{1,2}},{{1,0},{0,1},{1,1},{1,2}}},
+    {{{0,0},{0,1},{1,1},{2,1}},{{1,0},{2,0},{1,1},{1,2}},{{0,1},{1,1},{2,1},{2,2}},{{1,0},{1,1},{0,2},{1,2}}},
+    {{{2,0},{0,1},{1,1},{2,1}},{{1,0},{1,1},{1,2},{2,2}},{{0,1},{1,1},{2,1},{0,2}},{{0,0},{1,0},{1,1},{1,2}}}
+};
 
-/*** @brief Helper func to apply the correct piece colour
- *   @param id = piece id | r, g, b = RGB values of piece
- */
+// Convert type to color
 void idToColor(int id, float &r, float &g, float &b) {
     switch (id) {
-        case 1: // yellow
-            r = 1.0f;
-            g = 1.0f;
-            b = 0.0f;
-            break;
-        case 2: // cyan
-            r = 0.0f;
-            g = 1.0f;
-            b = 1.0f;
-            break;
-        case 3: // green
-            r = 1.0f;
-            g = 0.0f;
-            b = 0.0f;
-            break;
-        case 4: // red
-            r = 0.0f;
-            g = 1.0f;
-            b = 0.0f;
-            break;
-        case 5: // magenta
-            r = 1.0f;
-            g = 0.0f;
-            b = 1.0f;
-            break;
-        case 6: // blue
-            r = 1.0f;
-            g = 0.5f;
-            b = 0.0f;
-            break;
-        case 7: // orange
-            r = 0.3216f; 
-            g = 0.2549f;
-            b = 0.6431f;
-            break;
-        default: // gray (empty)
-            r = g = b = 0.2f;
-            break;
+        case 1: r=1; g=1; b=0; break; // yellow
+        case 2: r=0; g=1; b=1; break; // cyan
+        case 3: r=0; g=1; b=0; break; // green
+        case 4: r=1; g=0; b=0; break; // red
+        case 5: r=1; g=0; b=1; break; // magenta
+        case 6: r=0; b=1; g=0; break; // blue (fixed)
+        case 7: r=1; g=0.5f; b=0; break; // orange
+        case 8: r=1; g=0; b=0; break; // game over glow
+        default: r=g=b=0.6f; break; // empty gray
     }
 }
 
-// =========== GAME GRID =========== // 
-
-/*** @brief Draws the game grid */
+// Draw grid
 void drawGrid() {
-    glColor3f(0, 0, 0);
+    glColor3f(0,0,0);
     glBegin(GL_LINES);
-
-    for (int c = 0; c <= COLS; c++) { // vertical lines
-        // new calculated constants
-        float x = GRID_LEFT + (c * CELL_SIZE);
+    for(int c=0;c<=COLS;c++){
+        float x = GRID_LEFT + c*CELL_SIZE;
         glVertex2f(x, GRID_BOTTOM);
-        glVertex2f(x, GRID_BOTTOM + GRID_HEIGHT); // draw to top of grid
-        
+        glVertex2f(x, GRID_BOTTOM+GRID_HEIGHT);
     }
-    
-    for (int r = 0; r <= ROWS; r++) { // Horizontal Lines
-        // new calculated constants
-        float y = GRID_BOTTOM + (r * CELL_SIZE);
+    for(int r=0;r<=ROWS;r++){
+        float y = GRID_BOTTOM + r*CELL_SIZE;
         glVertex2f(GRID_LEFT, y);
-        glVertex2f(GRID_LEFT + GRID_WIDTH, y); // draw to right of grid
+        glVertex2f(GRID_LEFT+GRID_WIDTH, y);
     }
     glEnd();
 }
 
-/*** @brief KINDLY ADD A DOCSTRING TO THIS BC IM NOT ENTIRELY SURE WHAT THIS DOES -tino */
+// Draw all cells
 void drawCells() {
-    float cellW = GRID_WIDTH / COLS;
-    float cellH = GRID_HEIGHT / ROWS;
+    float cellW = GRID_WIDTH/COLS;
+    float cellH = GRID_HEIGHT/ROWS;
 
-    for (int r = 0; r < ROWS; r++) {
-        for (int c = 0; c < COLS; c++) {
+    for(int r=0;r<ROWS;r++){
+        for(int c=0;c<COLS;c++){
             int id = board[r][c];
-            if (id == 0) continue;
+            if(id==0) continue;
 
-            float cr, cg, cb;
-            idToColor(id, cr, cg, cb);
-            glColor3f(cr, cg, cb);
-            // compute bottom-left
-            float x = GRID_LEFT + c * cellW;
-            float y = GRID_BOTTOM + r * cellH;
-            // inset
-            float x0 = x + CELL_PADDING;
-            float y0 = y + CELL_PADDING;
-            float x1 = x + cellW - CELL_PADDING;
-            float y1 = y + cellH - CELL_PADDING;
+            float cr,cg,cb;
+            idToColor(id, cr,cg,cb);
+            glColor3f(cr,cg,cb);
 
-            glColor3f(cr, cg, cb);
+            float x = GRID_LEFT + c*cellW;
+            float y = GRID_BOTTOM + r*cellH;
+
             glBegin(GL_QUADS);
-            glVertex2f(x0, y0);
-            glVertex2f(x1, y0);
-            glVertex2f(x1, y1);
-            glVertex2f(x0, y1);
+            glVertex2f(x+CELL_PADDING, y+CELL_PADDING);
+            glVertex2f(x+cellW-CELL_PADDING, y+CELL_PADDING);
+            glVertex2f(x+cellW-CELL_PADDING, y+cellH-CELL_PADDING);
+            glVertex2f(x+CELL_PADDING, y+cellH-CELL_PADDING);
             glEnd();
         }
     }
 }
 
-// =========== EXTRA UI =========== //
-// for scoring system & shit
-// (todo)
-
-// =========== GAME LOGIC =========== //
-
-/*** @brief checks if current piece position is valid */
-bool isValidPosition(const TetrisPiece &piece)
-{
-    for (int i = 0; i < 4; i++)
-    {
-        int blockX = piece.x + SHAPES[piece.type - 1][piece.rotation][i][0];
-        int blockY = piece.y + SHAPES[piece.type - 1][piece.rotation][i][1];
-
-        // checks boundaries
-        if (blockX < 0 || blockX >= COLS || blockY < 0 || blockY >= ROWS)
-            return false;
-
-        // checks collision with existing blocks
-        if (board[blockY][blockX] != 0)
-            return false;
-    }
-    return true;
-}
-
-/*** @brief draw current falling */
+// Draw current falling piece
 void drawCurrentPiece() {
-    float cellW = GRID_WIDTH / COLS;
-    float cellH = GRID_HEIGHT / ROWS;
+    float cellW = GRID_WIDTH/COLS;
+    float cellH = GRID_HEIGHT/ROWS;
 
-    float cr, cg, cb;
-    idToColor(currentPiece.type, cr, cg, cb);
-    glColor3f(cr, cg, cb);
+    float cr,cg,cb;
+    idToColor(currentPiece.type, cr,cg,cb);
+    glColor3f(cr,cg,cb);
 
-    for (int i = 0; i < 4; i++)
-    {
-        int blockX = currentPiece.x + SHAPES[currentPiece.type - 1][currentPiece.rotation][i][0];
-        int blockY = currentPiece.y + SHAPES[currentPiece.type - 1][currentPiece.rotation][i][1];
+    for(int i=0;i<4;i++){
+        int blockX = currentPiece.x + SHAPES[currentPiece.type-1][currentPiece.rotation][i][0];
+        int blockY = currentPiece.y + SHAPES[currentPiece.type-1][currentPiece.rotation][i][1];
 
-        float x = GRID_LEFT + blockX * cellW;
-        float y = GRID_BOTTOM + blockY * cellH;
-
-        float x0 = x + CELL_PADDING;
-        float y0 = y + CELL_PADDING;
-        float x1 = x + cellW - CELL_PADDING;
-        float y1 = y + cellH - CELL_PADDING;
+        float x = GRID_LEFT + blockX*cellW;
+        float y = GRID_BOTTOM + blockY*cellH;
 
         glBegin(GL_QUADS);
-        glVertex2f(x0, y0);
-        glVertex2f(x1, y0);
-        glVertex2f(x1, y1);
-        glVertex2f(x0, y1);
+        glVertex2f(x+CELL_PADDING, y+CELL_PADDING);
+        glVertex2f(x+cellW-CELL_PADDING, y+CELL_PADDING);
+        glVertex2f(x+cellW-CELL_PADDING, y+cellH-CELL_PADDING);
+        glVertex2f(x+CELL_PADDING, y+cellH-CELL_PADDING);
         glEnd();
     }
 }
 
-/*** @brief locks piece on the grid */
-void lockPiece() {
-    for (int i = 0; i < 4; i++) {
-        int blockX = currentPiece.x + SHAPES[currentPiece.type - 1][currentPiece.rotation][i][0];
-        int blockY = currentPiece.y + SHAPES[currentPiece.type - 1][currentPiece.rotation][i][1];
+// Check valid position
+bool isValidPosition(const TetrisPiece &piece){
+    for(int i=0;i<4;i++){
+        int blockX = piece.x + SHAPES[piece.type-1][piece.rotation][i][0];
+        int blockY = piece.y + SHAPES[piece.type-1][piece.rotation][i][1];
+        if(blockX<0 || blockX>=COLS || blockY<0 || blockY>=ROWS) return false;
+        if(board[blockY][blockX]!=0) return false;
+    }
+    return true;
+}
 
-        if (blockY >= 0 && blockY < ROWS && blockX >= 0 && blockX < COLS)
+// Flash line effect
+void flashLine(int r) {
+    for(int i=0;i<3;i++){
+        for(int c=0;c<COLS;c++) board[r][c]=8; // flash red
+        glutPostRedisplay(); std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        for(int c=0;c<COLS;c++) board[r][c]=0;
+        glutPostRedisplay(); std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+}
+
+// Check and clear full lines
+void checkFullLines() {
+    for(int r=0;r<ROWS;r++){
+        bool fullLine = true;
+        for(int c=0;c<COLS;c++){
+            if(board[r][c]==0){ fullLine=false; break; }
+        }
+        if(fullLine){
+            flashLine(r);
+            for(int row=r;row<ROWS-1;row++){
+                for(int col=0;col<COLS;col++)
+                    board[row][col] = board[row+1][col];
+            }
+            for(int col=0;col<COLS;col++) board[ROWS-1][col]=0;
+            score += 100;
+            r--;
+        }
+    }
+}
+
+// Lock piece
+void lockPiece() {
+    for(int i=0;i<4;i++){
+        int blockX = currentPiece.x + SHAPES[currentPiece.type-1][currentPiece.rotation][i][0];
+        int blockY = currentPiece.y + SHAPES[currentPiece.type-1][currentPiece.rotation][i][1];
+        if(blockY>=0 && blockY<ROWS && blockX>=0 && blockX<COLS)
             board[blockY][blockX] = currentPiece.type;
     }
+    checkFullLines();
 }
 
-void spawnPiece(int type) { // create new falling piece
-    currentPiece.type = type;
-    currentPiece.rotation = 0;
-    currentPiece.x = COLS / 2 - 1;
+// Spawn new piece
+void spawnPiece(int type){
+    currentPiece = nextPiece;
+    nextPiece.type = rand()%7 + 1;
+    nextPiece.rotation = 0;
+    nextPiece.x = 0; // reset for preview calculation
+    nextPiece.y = 0;
+
+    currentPiece.x = COLS/2 - 1;
     currentPiece.y = ROWS - 2;
+    currentPiece.rotation = 0;
 
-    if (!isValidPosition(currentPiece)) {
-        gameOver = true;
-        glClearColor(0.3333, 0.1176, 0.1176, 1.0);
-        std::cout << "GAME OVER!\n";
-        // to do: handle game over ??
+    if(!isValidPosition(currentPiece)){
+        gameOver=true;
+        std::cout<<"GAME OVER!\n";
     }
 }
 
-// =========== INPUT FUNCTIONALITY =========== //
+// Movement and rotation
+void movePieceLeft(){ currentPiece.x--; if(!isValidPosition(currentPiece)) currentPiece.x++; }
+void movePieceRight(){ currentPiece.x++; if(!isValidPosition(currentPiece)) currentPiece.x--; }
+bool movePieceDown(){ currentPiece.y--; if(!isValidPosition(currentPiece)) { currentPiece.y++; return false;} return true;}
+void hardDrop(){ while(movePieceDown()); lockPiece(); spawnPiece(0); }
+void rotatePieceRight(){ int old=currentPiece.rotation; currentPiece.rotation=(currentPiece.rotation+1)%4; if(!isValidPosition(currentPiece)) currentPiece.rotation=old; }
+void rotatePieceLeft(){ int old=currentPiece.rotation; currentPiece.rotation=(currentPiece.rotation-1+4)%4; if(!isValidPosition(currentPiece)) currentPiece.rotation=old; }
+void rotatePiece180(){ int old=currentPiece.rotation; currentPiece.rotation=(currentPiece.rotation+2)%4; if(!isValidPosition(currentPiece)) currentPiece.rotation=old; }
 
-void movePieceLeft() { // move piece to left
-    currentPiece.x--;
-    if (!isValidPosition(currentPiece))
-        currentPiece.x++; // undo move
-}
+// Draw score and next piece in top-left corner
+void drawScore(){
+    // Score text
+    std::string scoreText="Score: "+std::to_string(score);
+    glColor3f(1,1,1);
+    glRasterPos2f(-0.95f,0.85f);
+    for(char c: scoreText) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
 
-void movePieceRight() { // move piece to right
-    currentPiece.x++;
-    if (!isValidPosition(currentPiece))
-        currentPiece.x--; // undo move
-}
+    // Next piece box background (dark gray)
+    glColor3f(0.2f,0.2f,0.2f);
+    glBegin(GL_QUADS);
+    glVertex2f(-0.95f,0.7f);
+    glVertex2f(-0.75f,0.7f);
+    glVertex2f(-0.75f,0.5f);
+    glVertex2f(-0.95f,0.5f);
+    glEnd();
 
-/*** @brief Increment downward piece movement */
-bool movePieceDown() {
-    currentPiece.y--;
-    if (!isValidPosition(currentPiece)) {
-        currentPiece.y++; // undo move
-        return false;     // can't move down
+    // Draw next piece centered in the box
+    float boxLeft = -0.95f, boxBottom = 0.5f;
+    float boxWidth = 0.2f, boxHeight = 0.2f;
+
+    // find min/max x,y of piece
+    int minX=10,maxX=-1,minY=10,maxY=-1;
+    for(int i=0;i<4;i++){
+        int x = SHAPES[nextPiece.type-1][0][i][0];
+        int y = SHAPES[nextPiece.type-1][0][i][1];
+        if(x<minX) minX=x;
+        if(x>maxX) maxX=x;
+        if(y<minY) minY=y;
+        if(y>maxY) maxY=y;
     }
-    return true; // moved successfully
-}
+    float scaleX = boxWidth/(maxX-minX+1);
+    float scaleY = boxHeight/(maxY-minY+1);
+    float scale = (scaleX<scaleY)?scaleX:scaleY;
 
-void hardDrop() { // space drop
-    while (movePieceDown())
-        ;
-    lockPiece();
-    spawnPiece(rand() % 7 + 1); // spawn random piece
-}
+    float offsetX = boxLeft + (boxWidth - scale*(maxX-minX+1))/2.0f;
+    float offsetY = boxBottom + (boxHeight - scale*(maxY-minY+1))/2.0f;
 
-// PACHECK PO NG ROTATION T___T
-// TODO: Adjust rotation logic, remove rotation collision detection for the top of the grid
-void rotatePieceRight() { // rotate piece cw
-    int oldRotation = currentPiece.rotation;
-    currentPiece.rotation = (currentPiece.rotation + 1) % 4;
+    float cr,cg,cb;
+    idToColor(nextPiece.type, cr,cg,cb);
+    glColor3f(cr,cg,cb);
 
-    if (!isValidPosition(currentPiece))
-        currentPiece.rotation = oldRotation; // undo rotation
-}
+    for(int i=0;i<4;i++){
+        int bx = SHAPES[nextPiece.type-1][0][i][0];
+        int by = SHAPES[nextPiece.type-1][0][i][1];
 
-void rotatePieceLeft() { // rotate piece countercw
-    int oldRotation = currentPiece.rotation;
-    currentPiece.rotation = (currentPiece.rotation - 1 + 4) % 4;
+        float x = offsetX + (bx - minX) * scale;
+        float y = offsetY + (by - minY) * scale;
 
-    if (!isValidPosition(currentPiece))
-        currentPiece.rotation = oldRotation; // undo rotation
-}
-
-void rotatePiece180() { // rotate piece 180
-    int oldRotation = currentPiece.rotation;
-    currentPiece.rotation = (currentPiece.rotation + 2) % 4;
-
-    if (!isValidPosition(currentPiece))
-        currentPiece.rotation = oldRotation; // undo rotation
-}
-
-// INPUTS ARE BASED OFF OF THE DEFAULT SETTINGS ON TETR.IO
-// pacheck po how yung rotation + may logic error ata me dun, kindly revise nalang if ever -nads
-
-/*** @brief Handles keyboard inputs for normal keys */
-void normalKeys(unsigned char key, int x, int y) {
-    if (gameOver == false) {
-        switch (key) {
-        case 'z': // ROTATE PIECE LEFT
-            std::cout << "Rotate piece left\n";
-            rotatePieceLeft();
-            break;
-        case 'x': // ROTATE PIECE RIGHT
-            std::cout << "Rotate piece right\n";
-            rotatePieceRight();
-            break;
-        case 'a': // ROTATE PIECE 180
-            std::cout << "Rotate piece 180\n";
-            rotatePiece180();
-            break;
-        case 'v':                               // SWAP STORED PIECE
-            std::cout << "Swap stored piece\n"; // ewan ko pa rito xd - nads
-            // todo
-            break;
-        case ' ': // ROTATE PIECE RIGHT
-            std::cout << "Hard drop\n";
-            hardDrop();
-            break;
-        case 27: // PAUSE GAME
-            std::cout << "Pause Game\n";
-            break;
-        }
-    } glutPostRedisplay();
-}
-
-/*** @brief Handles arrow key inputs */
-void specialKeys(int key, int x, int y) {
-    if (gameOver == false) {
-        switch (key) {
-        case GLUT_KEY_DOWN: // SOFT DROP
-            std::cout << "Soft drop\n";
-            if (!movePieceDown()) {
-                lockPiece();
-                spawnPiece(rand() % 7 + 1);
-            }
-            break;
-        case GLUT_KEY_LEFT: // MOVE PIECE LEFT
-            std::cout << "Move piece left\n";
-            movePieceLeft();
-            break;
-        case GLUT_KEY_RIGHT: // MOVE PIECE RIGHT
-            std::cout << "Move piece right\n";
-            movePieceRight();
-            break;
-        }
-    } glutPostRedisplay();
-}
-
-/*** @brief Main game tick callback */
-void gameTick(int value) {
-    if (gameOver == false) {
-        if (!movePieceDown()) {
-            lockPiece();
-            spawnPiece(rand() % 7 + 1);
-        }
-        glutPostRedisplay();
-        glutTimerFunc(tickSpeed.count(), gameTick, 0);
+        glBegin(GL_QUADS);
+        glVertex2f(x+0.002f, y+0.002f);
+        glVertex2f(x+scale-0.002f, y+0.002f);
+        glVertex2f(x+scale-0.002f, y+scale-0.002f);
+        glVertex2f(x+0.002f, y+scale-0.002f);
+        glEnd();
     }
 }
 
-void display() {
+// Display function
+void display(){
     glClear(GL_COLOR_BUFFER_BIT);
-    glLineWidth(3.0);
 
-    glPushMatrix();
-    glTranslatef(g_translate_x, g_translate_y, 0.0f);
+    if(gameOver){
+        // darker semi-transparent overlay
+        glColor4f(0.0,0.0,0.0,0.8);
+        glBegin(GL_QUADS);
+        glVertex2f(-2,-2); glVertex2f(2,-2);
+        glVertex2f(2,2); glVertex2f(-2,2);
+        glEnd();
 
-    glEnableClientState(GL_VERTEX_ARRAY);
-    glEnableClientState(GL_COLOR_ARRAY);
-    glVertexPointer(2, GL_FLOAT, 0, g_vertex_data);
-    glColorPointer(3, GL_UNSIGNED_BYTE, 0, g_color_data);
-    glDrawArrays(GL_TRIANGLES, 0, 18);
-    glDisableClientState(GL_COLOR_ARRAY);
-    glDisableClientState(GL_VERTEX_ARRAY);
+        std::string text="GAME OVER!";
+        glColor3f(1,0,0);
+        glRasterPos2f(-0.3f,0);
+        for(char c:text) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
 
-    glPopMatrix();
-    drawCells();
-    drawCurrentPiece();
-    drawGrid();
+        std::string scoreText="Final Score: "+std::to_string(score);
+        glColor3f(1,1,1);
+        glRasterPos2f(-0.35f,-0.1f);
+        for(char c:scoreText) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
+    } else {
+        drawCells();
+        drawCurrentPiece();
+        drawGrid();
+        drawScore();
+    }
+
     glFlush();
 }
 
-void init() {
-    glClearColor(0.1961, 0.2000, 0.2235, 1.0);
-    srand(time(NULL));
-    spawnPiece(rand() % 7 + 1); // random piece spawn
+// Timer for automatic falling
+void timer(int value){
+    if(!gameOver){
+        if(!movePieceDown()){
+            lockPiece();
+            spawnPiece(0);
+        }
+        glutPostRedisplay();
+        glutTimerFunc(800, timer, 0);
+    }
 }
 
-/*** @brief Handles window resizing and sets up the coordinate system. */
-void reshape(int w, int h) {
-    if (w != WINDOW_X || h != WINDOW_Y) {
-        glutReshapeWindow(WINDOW_X, WINDOW_Y);
-        return; // get called again with the correct dimensions
+// Keyboard
+void normalKeys(unsigned char key,int x,int y){
+    if(!gameOver){
+        switch(key){
+            case 'z': rotatePieceLeft(); break;
+            case 'x': rotatePieceRight(); break;
+            case 'a': rotatePiece180(); break;
+            case ' ': hardDrop(); break;
+        }
     }
-    glViewport(0, 0, w, h);
-    float aspect = (float)w / (float)h;
+    glutPostRedisplay();
+}
+
+void specialKeys(int key,int x,int y){
+    if(!gameOver){
+        switch(key){
+            case GLUT_KEY_DOWN: if(!movePieceDown()){ lockPiece(); spawnPiece(0);} break;
+            case GLUT_KEY_LEFT: movePieceLeft(); break;
+            case GLUT_KEY_RIGHT: movePieceRight(); break;
+        }
+    }
+    glutPostRedisplay();
+}
+
+// Reshape
+void reshape(int w,int h){
+    if(w!=WINDOW_X || h!=WINDOW_Y){ glutReshapeWindow(WINDOW_X,WINDOW_Y); return; }
+    glViewport(0,0,w,h);
+    float aspect=(float)w/(float)h;
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    glOrtho(-aspect, aspect, -1.0, 1.0, -1.0, 1.0);
+    glOrtho(-aspect,aspect,-1.0,1.0,-1.0,1.0);
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 }
 
-int main(int argc, char **argv) {
-    glutInit(&argc, argv);
+// Init
+void init(){
+    glClearColor(0.15f,0.15f,0.15f,1.0f); // dark background
+    srand(time(NULL));
+    nextPiece.type = rand()%7 + 1;
+    spawnPiece(rand()%7 + 1);
+}
+
+// Main
+int main(int argc,char **argv){
+    glutInit(&argc,argv);
     glutInitDisplayMode(GLUT_SINGLE | GLUT_RGB);
-    glutInitWindowSize(WINDOW_X, WINDOW_Y);
-    glutInitWindowPosition((glutGet(GLUT_SCREEN_WIDTH) - WINDOW_X) / 2, 100);
+    glutInitWindowSize(WINDOW_X,WINDOW_Y);
+    glutInitWindowPosition((glutGet(GLUT_SCREEN_WIDTH)-WINDOW_X)/2,100);
     glutCreateWindow("GLetris");
 
     init();
@@ -440,8 +368,8 @@ int main(int argc, char **argv) {
     glutKeyboardFunc(normalKeys);
     glutSpecialFunc(specialKeys);
     glutReshapeFunc(reshape);
-    glutTimerFunc(tickSpeed.count(), gameTick, 0);
-    glutMainLoop();
+    glutTimerFunc(800, timer, 0);
 
+    glutMainLoop();
     return 0;
 }
