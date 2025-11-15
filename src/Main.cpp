@@ -18,11 +18,13 @@ const int ROWS = 20;
 const int COLS = 10;
 
 int board[ROWS][COLS];
-const float GRID_LEFT = -0.9f;
-const float GRID_BOTTOM = -0.9f;
-const float GRID_WIDTH = 1.8f;
-const float GRID_HEIGHT = 1.8f;
-const float CELL_PADDING = 0.005f;
+const float CELL_SIZE = 0.08f; // single square cells's width and height 
+const float GRID_WIDTH = COLS * CELL_SIZE; // Calculating grid dimensions from cell size
+const float GRID_HEIGHT = ROWS * CELL_SIZE;
+const float GRID_LEFT = -GRID_WIDTH / 2.0f; // Centering the grid sa screen
+const float GRID_BOTTOM = -GRID_HEIGHT / 2.0f;
+const float CELL_PADDING = 0.001f; // make padding smaller
+
 
 // TetrisPiece struct for the diff pieces -nads
 struct TetrisPiece
@@ -92,15 +94,20 @@ void drawGrid()
     // vertical lines
     for (int c = 0; c <= COLS; c++)
     {
-        float x = -0.9f + (c * 0.18f);
-        glVertex2f(x, -0.9f);
-        glVertex2f(x, 0.9f);
+        // new calculated constants
+        float x = GRID_LEFT + (c * CELL_SIZE);
+        glVertex2f(x, GRID_BOTTOM);
+        glVertex2f(x, GRID_BOTTOM + GRID_HEIGHT); // draw to top of grid
+        
     }
+    // Horizontal Lines
     for (int r = 0; r <= ROWS; r++)
     {
-        float y = -0.9f + (r * 0.09f);
-        glVertex2f(-0.9f, y);
-        glVertex2f(0.9f, y);
+        // new calculated constants
+        float y = GRID_BOTTOM + (r * CELL_SIZE);
+        glVertex2f(GRID_LEFT, y);
+        glVertex2f(GRID_LEFT + GRID_WIDTH, y); // draw to right of grid
+       
     }
     glEnd();
 }
@@ -381,7 +388,7 @@ void display()
 void init()
 {
     glClearColor(0.8, 0.8, 0.8, 1.0);
-    fillTestPattern();
+   // fillTestPattern();
     srand(time(NULL));
     spawnPiece(rand() % 7 + 1); // random piece spawn
 }
@@ -451,16 +458,36 @@ void specialKeys(int key, int x, int y)
 }
 
 /**
- * @brief Prevents window rescaling at runtime
+ * @brief Handles window resizing and sets up the coordinate system.
  */
 void reshape(int w, int h)
 {
-    // If the window is resized, force it back to the original dimensions
+    // if the window is resized, force it back to the original dimensions
     if (w != WINDOW_X || h != WINDOW_Y)
     {
         glutReshapeWindow(WINDOW_X, WINDOW_Y);
+        return; // get called again with the correct dimensions
     }
+
+    // set viewport to be the entire window
+    glViewport(0, 0, w, h);
+
+    //calculate aspect ratio
+    float aspect = (float)w / (float)h;
+
+    // set up projection matrix
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    // et the coordinate system to match the window's aspect ratio
+    // this makes a 0.1 x 0.1 square on screen
+    glOrtho(-aspect, aspect, -1.0, 1.0, -1.0, 1.0);
+
+    // switch back to the modelview matrix
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+
 }
+
 
 int main(int argc, char **argv)
 {
