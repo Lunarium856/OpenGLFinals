@@ -15,11 +15,14 @@ const int WINDOW_Y = 750;
 const int ROWS = 22;
 const int COLS = 10;
 
-int level = 1;
+int level = 0;
 int score = 0;
 int linesCleared = 0;
-int tickValue = 1500;
-std::chrono::milliseconds tickSpeed(tickValue);
+int clearedIncrement = 2;
+int swapsPerTurn = 1;
+int swapsAvailable = 1;
+int fallSpeed = 1500;
+int fallSpeedLimit = 100;
 bool gameOver = false;
 
 int board[ROWS][COLS];
@@ -264,20 +267,20 @@ void checkFullLines() {
             for(int col = 0; col < COLS; col++) {
                 board[ROWS-1][col]=0;
             }
-            score += (100 * level);
+            score += (100 * (level + 1));
             linesCleared++;
             std::cout << linesCleared << "\n";
             r--;
 
-            if (linesCleared >= 15 + (level * 5)) {
+            if (linesCleared >= 15 + (level * clearedIncrement)) {
                 level++;
                 linesCleared = 0;
-                if (tickValue > 400) {
-                    tickValue -= 100;
+                if (fallSpeed > fallSpeedLimit) {
+                    fallSpeed -= 200;
                 }
                 std::cout << level << "\n";
                 std::cout << linesCleared << "\n";
-                std::cout << tickValue << "\n";
+                std::cout << fallSpeed << "\n";
             }
         }
     }
@@ -292,6 +295,7 @@ void lockPiece() {
         if (blockY >= 0 && blockY < ROWS && blockX >= 0 && blockX < COLS)
             board[blockY][blockX] = currentPiece.type;
     }
+    swapsAvailable = swapsPerTurn;
     checkFullLines();
 }
 
@@ -331,9 +335,18 @@ void movePieceRight() { // move piece to right
     std::cout << "Move Piece Right\n";
 }
 
-/*** @brief Increment downward piece movement */
-bool movePieceDown() {
+/*** @brief Handles downward piece movement, or "drops"
+ *   @param dropType (0 / 1 / 2) Corresponds to Auto, Soft Drop, & Hard Drop
+ */
+bool movePieceDown(int dropType) {
     currentPiece.y--;
+    switch (dropType) {
+        case 0:          break; // Auto
+        case 1: score++; break; // Soft
+        case 2:          break; // Hard
+        // TODO: Score calculation for hard drops
+    }
+
     if (!isValidPosition(currentPiece)) {
         currentPiece.y++; // undo move
         return false;     // can't move down
@@ -343,7 +356,7 @@ bool movePieceDown() {
 }
 
 void hardDrop() { // space drop
-    while(movePieceDown()); 
+    while(movePieceDown(2)); 
     lockPiece();
     spawnPiece(0);
     std::cout << "Hard drop\n";
@@ -375,6 +388,27 @@ void rotatePiece180() { // rotate piece 180
     if (!isValidPosition(currentPiece))
         currentPiece.rotation = oldRotation; // undo rotation
     std::cout << "Rotate Piece 180\n";
+}
+
+void swapPiece() { // Swap held piece
+    int temp;
+    if (swapsAvailable <= 0) { // has already swapped this turn
+        return;
+    }
+
+    if (heldPiece.type == 0) { // No held piece yet
+        heldPiece.type = currentPiece.type;
+        spawnPiece(0);
+    } else {
+        temp = heldPiece.type;
+        heldPiece.type = currentPiece.type;
+        currentPiece.type = temp;
+        currentPiece.x = COLS / 2 - 1;
+        currentPiece.y = ROWS - 3;
+        currentPiece.rotation = 0;
+    }
+    swapsAvailable--;
+    std::cout << "\n\nHeld Piece: " << heldPiece.type;
 }
 
 // =========== EXTRA UI =========== //
@@ -471,12 +505,12 @@ void display(){
 /*** @brief Main game tick callback */
 void gameTick(int value) {
     if (!gameOver) {
-        if(!movePieceDown()){
+        if(!movePieceDown(0)){
             lockPiece();
             spawnPiece(0);
         }
         glutPostRedisplay();
-        glutTimerFunc(tickSpeed.count(), gameTick, 0);
+        glutTimerFunc(fallSpeed, gameTick, 0);
     }
 }
 
@@ -494,9 +528,8 @@ void normalKeys(unsigned char key, int x, int y) {
             rotatePiece180();
             break;
         case 'c':
-        case 'v':                               // SWAP STORED PIECE
-            std::cout << "Swap stored piece\n"; // ewan ko pa rito xd - nads
-            // todo
+        case 'v': // SWAP STORED PIECE
+            swapPiece();
             break;
         case ' ': // ROTATE PIECE RIGHT
             hardDrop();
@@ -513,7 +546,7 @@ void specialKeys(int key, int x, int y) {
     if (gameOver == false) {
         switch (key) {
         case GLUT_KEY_DOWN: // SOFT DROP
-            if (!movePieceDown()) {
+            if (!movePieceDown(1)) {
                 lockPiece();
                 spawnPiece(0);
             }
@@ -563,7 +596,7 @@ int main(int argc, char **argv) {
     glutKeyboardFunc(normalKeys);
     glutSpecialFunc(specialKeys);
     glutReshapeFunc(reshape);
-    glutTimerFunc(tickSpeed.count(), gameTick, 0);
+    glutTimerFunc(fallSpeed, gameTick, 0);
     glutMainLoop();
 
     return 0;
