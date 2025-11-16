@@ -23,7 +23,7 @@ int linesClearedLevel1 = 5;
 int swapsPerTurn = 1;
 int swapsAvailable = 1;
 int fallSpeed = 1500;
-int fallSpeedLimit = 100;
+int fallSpeedLimit = 150;
 bool gameOver = false;
 
 int board[ROWS][COLS];
@@ -43,6 +43,7 @@ struct TetrisPiece { // TetrisPiece struct for the diff pieces -nads
 TetrisPiece currentPiece; // Active Piece
 TetrisPiece heldPiece;    // Stored Piece
 TetrisPiece nextPiece;    // Next Piece to spawn
+int spawnedPieces[7];
 
 // TetrisPiece shapes [type, rotation, 4 blocks/piece, xy offset]
 int SHAPES[7][4][4][2] = {
@@ -253,7 +254,7 @@ void updateScore(int eventType, int pieceHeight = 0) {
             if (linesCleared >= linesClearedLevel1 + (level * clearedIncrement)) {
                 linesCleared -= (linesClearedLevel1 + (level * clearedIncrement));
                 if (fallSpeed > fallSpeedLimit) {
-                    fallSpeed -= 200;
+                    fallSpeed -= 150;
                 }
                 level++;
                 std::cout << "Level: " << level << "\n";
@@ -327,7 +328,8 @@ void lockPiece() {
 /*** @brief Creates a new piece based on given type
  *   @param type = piece ID
  */
-void spawnPiece(int type){
+void spawnPiece(){
+
     currentPiece = nextPiece;
     nextPiece.type = rand()%7 + 1;
     nextPiece.rotation = 0;
@@ -375,7 +377,7 @@ void hardDrop() { // space drop
     while(movePieceDown());
     updateScore(3, pieceHeight);
     lockPiece();
-    spawnPiece(0);
+    spawnPiece();
     std::cout << "Hard drop\n";
 }
 
@@ -415,7 +417,7 @@ void swapPiece() { // Swap held piece
 
     if (heldPiece.type == 0) { // No held piece yet
         heldPiece.type = currentPiece.type;
-        spawnPiece(0);
+        spawnPiece();
     } else {
         temp = heldPiece.type;
         heldPiece.type = currentPiece.type;
@@ -524,7 +526,7 @@ void gameTick(int value) {
     if (!gameOver) {
         if(!movePieceDown()){
             lockPiece();
-            spawnPiece(0);
+            spawnPiece();
         }
         glutPostRedisplay();
         glutTimerFunc(fallSpeed, gameTick, 0);
@@ -568,7 +570,7 @@ void specialKeys(int key, int x, int y) {
             updateScore(2);
             if (!movePieceDown()) {
                 lockPiece();
-                spawnPiece(0);
+                spawnPiece();
             }
             break;
         case GLUT_KEY_LEFT: // MOVE PIECE LEFT
@@ -600,7 +602,7 @@ void init() {
     glClearColor(0.15f,0.15f,0.15f,1.0f); // dark background
     srand(time(NULL));
     nextPiece.type = rand()%7 + 1;
-    spawnPiece(rand()%7 + 1);
+    spawnPiece();
 }
 
 int main(int argc, char **argv) {
@@ -608,7 +610,7 @@ int main(int argc, char **argv) {
     glutInitDisplayMode(GLUT_SINGLE | GLUT_RGB);
     glutInitWindowSize(WINDOW_X, WINDOW_Y);
     glutInitWindowPosition((glutGet(GLUT_SCREEN_WIDTH) - WINDOW_X) / 2, 100);
-    glutCreateWindow("GLetris");
+    glutCreateWindow("ByteBlocks");
 
     init();
     glutDisplayFunc(display);
