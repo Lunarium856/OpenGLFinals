@@ -5,6 +5,8 @@
 #include <string>
 #include <chrono>
 #include <thread>
+#include <vector>
+#include <algorithm>
 
 // =========== GLOBALS =========== //
 GLfloat g_vertex_data[36];
@@ -40,10 +42,10 @@ struct TetrisPiece { // TetrisPiece struct for the diff pieces -nads
     int x, y;        // position on grid (column, row)
 };
 
-TetrisPiece currentPiece; // Active Piece
-TetrisPiece heldPiece;    // Stored Piece
-TetrisPiece nextPiece;    // Next Piece to spawn
-int spawnedPieces[7];
+TetrisPiece currentPiece;                        // Active Piece
+TetrisPiece heldPiece;                           // Stored Piece
+TetrisPiece nextPiece;                           // Next Piece to spawn
+std::vector<int> bag = {1,2,3,4,5,6,7};  // Pieces that can be spawned. Used for smart random.
 
 // TetrisPiece shapes [type, rotation, 4 blocks/piece, xy offset]
 int SHAPES[7][4][4][2] = {
@@ -325,13 +327,33 @@ void lockPiece() {
     checkFullLines();
 }
 
-/*** @brief Creates a new piece based on given type
- *   @param type = piece ID
- */
+/*** @brief Creates a new piece based on given type */
 void spawnPiece(){
-
     currentPiece = nextPiece;
-    nextPiece.type = rand()%7 + 1;
+    std::cout << "Piece type: " << currentPiece.type << "\n";
+
+    int c = 0;
+    for(int i = 0; i < 7; i++) { // Check if bag is empty (all values are 0)
+        if (bag[i] == 0) {c++;}
+    }
+
+    if (c == 7) { // refill bag if empty
+        for (int i = 0; i < 7; i++) {
+            bag[i] = i+1;
+        } std::cout << "bag refilled\n";
+    }
+
+    // Choose a valid piece
+    int pieceId = 0; 
+    int index = 0;
+    do {
+        index = rand() % 7;
+        pieceId = bag[index];
+    } while (pieceId == 0);
+
+    bag[index] = 0;
+    nextPiece.type = pieceId;
+
     nextPiece.rotation = 0;
     nextPiece.x = 0; // reset for preview calculation
     nextPiece.y = 0;
