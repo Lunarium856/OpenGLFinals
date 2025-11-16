@@ -19,6 +19,7 @@ int level = 0;
 int score = 0;
 int linesCleared = 0;
 int clearedIncrement = 2;
+int linesClearedLevel1 = 5;
 int swapsPerTurn = 1;
 int swapsAvailable = 1;
 int fallSpeed = 1500;
@@ -26,20 +27,22 @@ int fallSpeedLimit = 100;
 bool gameOver = false;
 
 int board[ROWS][COLS];
-const float CELL_SIZE = 0.08f; // single square cells's width and height 
-const float GRID_WIDTH = COLS * CELL_SIZE; // Calculating grid dimensions from cell size
+const float CELL_SIZE = 0.08f;                   // single square cells's width and height 
+const float GRID_WIDTH = COLS * CELL_SIZE;       // Calculating grid dimensions from cell size
 const float GRID_HEIGHT = ROWS * CELL_SIZE;
-const float GRID_LEFT = -GRID_WIDTH / 2.0f; // Centering the grid sa screen
+const float GRID_LEFT = -GRID_WIDTH / 2.0f;      // Centering the grid sa screen
 const float GRID_BOTTOM = -GRID_HEIGHT / 2.0f;
-const float CELL_PADDING = 0.001f; // make padding smaller
+const float CELL_PADDING = 0.001f;               // make padding smaller
 
 struct TetrisPiece { // TetrisPiece struct for the diff pieces -nads
-    int type;     // 1-7 for the diff shapes
-    int rotation; // for future rotation of piece; left, right, 180
-    int x, y;     // position on grid (column, row)
+    int type;        // 1-7 for the diff shapes
+    int rotation;    // for future rotation of piece; left, right, 180
+    int x, y;        // position on grid (column, row)
 };
 
-TetrisPiece currentPiece, heldPiece, nextPiece; // active piece, held piece, next piece to spawn
+TetrisPiece currentPiece; // Active Piece
+TetrisPiece heldPiece;    // Stored Piece
+TetrisPiece nextPiece;    // Next Piece to spawn
 
 // TetrisPiece shapes [type, rotation, 4 blocks/piece, xy offset]
 int SHAPES[7][4][4][2] = {
@@ -239,6 +242,39 @@ bool isValidPosition(const TetrisPiece &piece)
     return true;
 }
 
+/*** @brief handles adding player score
+ *   @param eventType (1 / 2 / 3) What triggered the score update (Line clear / soft drop / hard drop)
+ *   @param pieceHeight Used only for score calculation on hard drops
+ */
+void updateScore(int eventType, int pieceHeight = 0) { 
+    switch(eventType) {
+        case 1: // Line clear
+            score += (100 * (level + 1));
+            if (linesCleared >= linesClearedLevel1 + (level * clearedIncrement)) {
+                linesCleared -= (linesClearedLevel1 + (level * clearedIncrement));
+                if (fallSpeed > fallSpeedLimit) {
+                    fallSpeed -= 200;
+                }
+                level++;
+                std::cout << "Level: " << level << "\n";
+                std::cout << "Lines cleared: " << linesCleared << "\n";
+                std::cout << "Fall Speed: " << fallSpeed << "\n";
+            }
+            break;
+        case 2: // Soft drop
+            score++;
+            std::cout << "Soft drop\n";             // Debug message - tino
+            break;
+        case 3: // Hard drop
+            std::cout << pieceHeight << "\n";       // Debug message - tino
+            std::cout << currentPiece.y << "\n";    // Debug message - tino 
+            score += (pieceHeight - currentPiece.y)*2;
+            break;
+        default: // Auto falling
+            break;
+    }
+}
+
 // NOTE: CREATE SETTING TO ENABLE / DISABLE. THIS SETTING MAY CAUSE PERFORMANCE HITCHES.
 void flashLine(int r) {
     for(int i=0;i<3;i++){
@@ -267,21 +303,10 @@ void checkFullLines() {
             for(int col = 0; col < COLS; col++) {
                 board[ROWS-1][col]=0;
             }
-            score += (100 * (level + 1));
             linesCleared++;
-            std::cout << linesCleared << "\n";
+            std::cout << "Lines cleared:" << linesCleared << "\n";
             r--;
-
-            if (linesCleared >= 15 + (level * clearedIncrement)) {
-                level++;
-                linesCleared = 0;
-                if (fallSpeed > fallSpeedLimit) {
-                    fallSpeed -= 200;
-                }
-                std::cout << level << "\n";
-                std::cout << linesCleared << "\n";
-                std::cout << fallSpeed << "\n";
-            }
+            updateScore(1);
         }
     }
 }
@@ -335,28 +360,20 @@ void movePieceRight() { // move piece to right
     std::cout << "Move Piece Right\n";
 }
 
-/*** @brief Handles downward piece movement, or "drops"
- *   @param dropType (0 / 1 / 2) Corresponds to Auto, Soft Drop, & Hard Drop
- */
-bool movePieceDown(int dropType) {
+/*** @brief Handles downward piece movement, or "drops" */
+bool movePieceDown() {
     currentPiece.y--;
-    switch (dropType) {
-        case 0:          break; // Auto
-        case 1: score++; break; // Soft
-        case 2:          break; // Hard
-        // TODO: Score calculation for hard drops
-    }
-
     if (!isValidPosition(currentPiece)) {
         currentPiece.y++; // undo move
         return false;     // can't move down
     }
     return true; // moved successfully
-    std::cout << "Soft drop\n";
 }
 
 void hardDrop() { // space drop
-    while(movePieceDown(2)); 
+    int pieceHeight = currentPiece.y;
+    while(movePieceDown());
+    updateScore(3, pieceHeight);
     lockPiece();
     spawnPiece(0);
     std::cout << "Hard drop\n";
@@ -408,7 +425,7 @@ void swapPiece() { // Swap held piece
         currentPiece.rotation = 0;
     }
     swapsAvailable--;
-    std::cout << "\n\nHeld Piece: " << heldPiece.type;
+    std::cout << "\n\nHeld Piece: " << heldPiece.type << "\n";    // Debug message - tino
 }
 
 // =========== EXTRA UI =========== //
@@ -505,7 +522,7 @@ void display(){
 /*** @brief Main game tick callback */
 void gameTick(int value) {
     if (!gameOver) {
-        if(!movePieceDown(0)){
+        if(!movePieceDown()){
             lockPiece();
             spawnPiece(0);
         }
@@ -513,6 +530,8 @@ void gameTick(int value) {
         glutTimerFunc(fallSpeed, gameTick, 0);
     }
 }
+
+// =========== INPUT DETECTION =========== //
 
 /*** @brief Handles keyboard inputs for normal keys. Inputs are based off of Tetr.io default settings. */
 void normalKeys(unsigned char key, int x, int y) {
@@ -531,7 +550,7 @@ void normalKeys(unsigned char key, int x, int y) {
         case 'v': // SWAP STORED PIECE
             swapPiece();
             break;
-        case ' ': // ROTATE PIECE RIGHT
+        case ' ': // HARD DROP
             hardDrop();
             break;
         case 27: // PAUSE GAME
@@ -546,11 +565,11 @@ void specialKeys(int key, int x, int y) {
     if (gameOver == false) {
         switch (key) {
         case GLUT_KEY_DOWN: // SOFT DROP
-            if (!movePieceDown(1)) {
+            updateScore(2);
+            if (!movePieceDown()) {
                 lockPiece();
                 spawnPiece(0);
             }
-        
             break;
         case GLUT_KEY_LEFT: // MOVE PIECE LEFT
             movePieceLeft();
@@ -562,7 +581,7 @@ void specialKeys(int key, int x, int y) {
     } glutPostRedisplay();
 }
 
-/*** @brief Handles window resizing and sets up the coordinate system. */
+/*** @brief Handles window resizing */
 void reshape(int w, int h) {
     if (w != WINDOW_X || h != WINDOW_Y) {
         glutReshapeWindow(WINDOW_X, WINDOW_Y);
