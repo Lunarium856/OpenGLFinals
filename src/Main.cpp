@@ -14,7 +14,7 @@ GLubyte g_color_data[54];
 
 const int WINDOW_X = 1090;
 const int WINDOW_Y = 750;
-const int ROWS = 22;
+const int ROWS = 24;
 const int COLS = 10;
 
 int level = 0;
@@ -42,9 +42,9 @@ struct TetrisPiece { // TetrisPiece struct for the diff pieces -nads
     int x, y;        // position on grid (column, row)
 };
 
-TetrisPiece currentPiece;                        // Active Piece
-TetrisPiece heldPiece;                           // Stored Piece
-TetrisPiece nextPiece;                           // Next Piece to spawn
+TetrisPiece currentPiece;                // Active Piece
+TetrisPiece heldPiece;                   // Stored Piece
+TetrisPiece nextPiece;                   // Next Piece to spawn
 std::vector<int> bag = {1,2,3,4,5,6,7};  // Pieces that can be spawned. Used for smart random.
 
 // TetrisPiece shapes [type, rotation, 4 blocks/piece, xy offset]
@@ -138,7 +138,7 @@ void drawGrid() {
     glColor3f(0, 0, 0);
     glBegin(GL_LINES);
 
-      const int VISIBLE_ROWS = ROWS - 2; // allowance at top for spawning pieces
+      const int VISIBLE_ROWS = ROWS - 4; // allowance at top for spawning pieces
       const float GRID_TOP_VISIBLE = GRID_BOTTOM + (VISIBLE_ROWS * CELL_SIZE); // top of visible grid
 
     for (int c = 0; c <= COLS; c++) { // Vertical lines
@@ -247,7 +247,7 @@ bool isValidPosition(const TetrisPiece &piece)
     return true;
 }
 
-//for wall kick for rotating at the edge of grid
+/*** @brief for wall kick for rotating at the edge of grid */
 bool attemptRotation(TetrisPiece &piece, int targetRotation) {
 
     int origX = piece.x;
@@ -389,7 +389,7 @@ void spawnPiece(){
     nextPiece.y = 0;
 
     currentPiece.x = COLS / 2 - 1;
-    currentPiece.y = ROWS - 3;
+    currentPiece.y = ROWS - 6;
     currentPiece.rotation = 0;
 
     if(!isValidPosition(currentPiece)){
@@ -398,21 +398,18 @@ void spawnPiece(){
     }
 }
 
+/*** @brief Draws a semi-transparent indicator of where the current piece will land */
 void drawGhostPiece() {
-    // 1) copy
     TetrisPiece g = currentPiece;
-
-    // 2) drop until invalid, then step one back
-    while (true) {
+    while (true) { // renders piece at lowest valid y
         g.y -= 1;
         if (!isValidPosition(g)) { g.y += 1; break; }
     }
 
-    // 3) get color (but dim it)
     float cr, cg, cb;
-    idToColor(g.type, cr, cg, cb);
+    idToColor(g.type, cr, cg, cb); // Dimmer version of piece colour
 
-    // 4) enable blending and draw each block at (g.x + offset, g.y + offset)
+    // enable blending and draw each block at (g.x + offset, g.y + offset)
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glColor4f(cr, cg, cb, 0.22f); // low alpha for ghost
@@ -445,8 +442,6 @@ void drawGhostPiece() {
 
     glDisable(GL_BLEND);
 }
-
-
 
 // =========== INPUT FUNCTIONALITY =========== //
 
@@ -552,6 +547,14 @@ void drawScore(){
     glVertex2f(-0.75f,0.7f);
     glVertex2f(-0.75f,0.5f);
     glVertex2f(-0.95f,0.5f);
+    glEnd();
+
+    // Held Piece box
+    glBegin(GL_QUADS);
+    glVertex2f(-0.95f,0.4f);
+    glVertex2f(-0.75f,0.4f);
+    glVertex2f(-0.75f,0.2f);
+    glVertex2f(-0.95f,0.2f);
     glEnd();
 
     // Draw next piece centered in the box
