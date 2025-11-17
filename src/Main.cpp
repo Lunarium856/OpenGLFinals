@@ -398,6 +398,56 @@ void spawnPiece(){
     }
 }
 
+void drawGhostPiece() {
+    // 1) copy
+    TetrisPiece g = currentPiece;
+
+    // 2) drop until invalid, then step one back
+    while (true) {
+        g.y -= 1;
+        if (!isValidPosition(g)) { g.y += 1; break; }
+    }
+
+    // 3) get color (but dim it)
+    float cr, cg, cb;
+    idToColor(g.type, cr, cg, cb);
+
+    // 4) enable blending and draw each block at (g.x + offset, g.y + offset)
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glColor4f(cr, cg, cb, 0.22f); // low alpha for ghost
+
+    float cellW = GRID_WIDTH / COLS;
+    float cellH = GRID_HEIGHT / ROWS;
+
+    for (int i = 0; i < 4; ++i) {
+        int blockX = g.x + SHAPES[g.type - 1][g.rotation][i][0];
+        int blockY = g.y + SHAPES[g.type - 1][g.rotation][i][1];
+        
+        // Compute bottom-left corner of the cell
+        float x = GRID_LEFT + blockX * cellW;
+        float y = GRID_BOTTOM + blockY * cellH;
+
+        // Apply padding (inset) for drawing the square
+        float x0 = x + CELL_PADDING;
+        float y0 = y + CELL_PADDING;
+        float x1 = x + cellW - CELL_PADDING;
+        float y1 = y + cellH - CELL_PADDING;
+
+        // Draw the transparent square
+        glBegin(GL_QUADS);
+        glVertex2f(x0, y0);
+        glVertex2f(x1, y0);
+        glVertex2f(x1, y1);
+        glVertex2f(x0, y1);
+        glEnd();
+    }
+
+    glDisable(GL_BLEND);
+}
+
+
+
 // =========== INPUT FUNCTIONALITY =========== //
 
 void movePieceLeft() { // move piece to left
@@ -567,6 +617,7 @@ void display(){
         for(char c:scoreText) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
     } else {
         drawCells();
+        drawGhostPiece();
         drawCurrentPiece();
         drawGrid();
         drawScore();
