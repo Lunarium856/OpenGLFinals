@@ -226,6 +226,8 @@ void drawCurrentPiece() {
     }
 }
 
+
+
 /*** @brief checks if current piece position is valid */
 bool isValidPosition(const TetrisPiece &piece)
 {
@@ -243,6 +245,34 @@ bool isValidPosition(const TetrisPiece &piece)
             return false;
     }
     return true;
+}
+
+//for wall kick for rotating at the edge of grid
+bool attemptRotation(TetrisPiece &piece, int targetRotation) {
+
+    int origX = piece.x;
+    int origRotation = piece.rotation;
+
+        piece.rotation = targetRotation % 4;
+    if (piece.rotation < 0) piece.rotation += 4;
+
+    // kick offsets to try (0 = no shift, then right, left, farther right, farther left)
+    const int kicks[] = { 0,  1, -1,  2, -2 };
+    const int kickCount = sizeof(kicks) / sizeof(kicks[0]);
+
+    for (int k = 0; k < kickCount; ++k) {
+        piece.x = origX + kicks[k];
+        if (isValidPosition(piece)) {
+            // success: piece.rotation already set and piece.x adjusted
+            return true;
+        }
+    }
+
+    // none of the kicks worked — restore original and fail
+    piece.x = origX;
+    piece.rotation = origRotation;
+    return false;
+    
 }
 
 /*** @brief handles adding player score
@@ -405,31 +435,33 @@ void hardDrop() { // space drop
 
 // PACHECK PO NG ROTATION T___T
 // TODO: Adjust rotation logic, remove rotation collision detection for the top of the grid
-void rotatePieceRight() { // rotate piece cw
-    int oldRotation = currentPiece.rotation;
-    currentPiece.rotation = (currentPiece.rotation + 1) % 4;
-    if (!isValidPosition(currentPiece))
-        currentPiece.rotation = oldRotation; // undo rotation
-    std::cout << "Rotate Piece Right\n";
+void rotatePieceRight() { // rotate piece cw with wall-kick attempts
+    int target = (currentPiece.rotation + 1) % 4;
+    if (attemptRotation(currentPiece, target)) {
+        std::cout << "Rotate Piece Right (with kick if needed)\n";
+    } else {
+        std::cout << "Rotate Piece Right failed\n";
+    }
 }
 
-void rotatePieceLeft() { // rotate piece countercw
-    int oldRotation = currentPiece.rotation;
-    currentPiece.rotation = (currentPiece.rotation - 1 + 4) % 4;
-
-    if (!isValidPosition(currentPiece))
-        currentPiece.rotation = oldRotation; // undo rotation
-    std::cout << "Rotate Piece Left\n";
+void rotatePieceLeft() { // rotate piece ccw with wall-kick attempts
+    int target = (currentPiece.rotation - 1 + 4) % 4;
+    if (attemptRotation(currentPiece, target)) {
+        std::cout << "Rotate Piece Left (with kick if needed)\n";
+    } else {
+        std::cout << "Rotate Piece Left failed\n";
+    }
 }
 
-void rotatePiece180() { // rotate piece 180
-    int oldRotation = currentPiece.rotation;
-    currentPiece.rotation = (currentPiece.rotation + 2) % 4;
-
-    if (!isValidPosition(currentPiece))
-        currentPiece.rotation = oldRotation; // undo rotation
-    std::cout << "Rotate Piece 180\n";
+void rotatePiece180() { // rotate piece 180 with wall-kick attempts
+    int target = (currentPiece.rotation + 2) % 4;
+    if (attemptRotation(currentPiece, target)) {
+        std::cout << "Rotate Piece 180 (with kick if needed)\n";
+    } else {
+        std::cout << "Rotate Piece 180 failed\n";
+    }
 }
+
 
 void swapPiece() { // Swap held piece
     int temp;
