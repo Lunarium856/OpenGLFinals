@@ -9,14 +9,13 @@
 #include <algorithm>
 
 // =========== GLOBALS =========== //
-GLfloat g_vertex_data[36];
-GLubyte g_color_data[54];
-
+// Constants
 const int WINDOW_X = 1090;
 const int WINDOW_Y = 750;
 const int ROWS = 24;
 const int COLS = 10;
 
+// Game stats
 int level = 0;
 int score = 0;
 int linesCleared = 0;
@@ -26,6 +25,16 @@ int swapsPerTurn = 1;
 int swapsAvailable = 1;
 int fallSpeed = 1500;
 int fallSpeedLimit = 150;
+
+// Game Control - INPUT FIXES
+bool keyLeftHeld = false;
+bool keyRightHeld = false;
+float nextMoveTime = 0.0f;
+
+// Input Tuning (DAS/ARR)
+float dasDelay = 0.2f;   // Delay before auto-shift (latency)
+float arrSpeed = 0.05f;  // Auto Repeat Rate (speed of slide)
+
 bool gameOver = false;
 
 int board[ROWS][COLS];
@@ -42,10 +51,10 @@ struct TetrisPiece { // TetrisPiece struct for the diff pieces -nads
     int x, y;        // position on grid (column, row)
 };
 
-TetrisPiece currentPiece;                // Active Piece
-TetrisPiece heldPiece;                   // Stored Piece
-TetrisPiece nextPiece;                   // Next Piece to spawn
-std::vector<int> bag = {1,2,3,4,5,6,7};  // Pieces that can be spawned. Used for smart random.
+TetrisPiece currentPiece;                  // Active Piece
+TetrisPiece heldPiece;                     // Stored Piece
+TetrisPiece nextPiece;                     // Next Piece to spawn
+std::vector<int> bag = {1,2,3,4,5,6,7};    // Pieces that can be spawned. Used for smart random.
 
 // TetrisPiece shapes [type, rotation, 4 blocks/piece, xy offset]
 int SHAPES[7][4][4][2] = {
@@ -86,48 +95,48 @@ int SHAPES[7][4][4][2] = {
         {{0, 0}, {1, 0}, {1, 1}, {1, 2}}}};
 
 /*** @brief Applies piece colours
- *   @param id = piece id | r, g, b = RGB values of piece
+ * @param id = piece id | r, g, b = RGB values of piece
  */
 void idToColor(int id, float &r, float &g, float &b) {
     switch (id) {
-        case 1: // yellow
-            r = 1.0f;
-            g = 1.0f;
-            b = 0.0f;
-            break;
-        case 2: // cyan
-            r = 0.0f;
-            g = 1.0f;
-            b = 1.0f;
-            break;
-        case 3: // green
-            r = 1.0f;
-            g = 0.0f;
-            b = 0.0f;
-            break;
-        case 4: // red
-            r = 0.0f;
-            g = 1.0f;
-            b = 0.0f;
-            break;
-        case 5: // magenta
-            r = 1.0f;
-            g = 0.0f;
-            b = 1.0f;
-            break;
-        case 6: // blue
-            r = 1.0f;
-            g = 0.5f;
-            b = 0.0f;
-            break;
-        case 7: // orange
-            r = 0.3216f; 
-            g = 0.2549f;
-            b = 0.6431f;
-            break;
-        default: // gray (empty)
-            r = g = b = 0.2f;
-            break;
+    case 1: // yellow
+        r = 1.0f;
+        g = 1.0f;
+        b = 0.0f;
+        break;
+    case 2: // cyan
+        r = 0.0f;
+        g = 1.0f;
+        b = 1.0f;
+        break;
+    case 3: // green
+        r = 1.0f;
+        g = 0.0f;
+        b = 0.0f;
+        break;
+    case 4: // red
+        r = 0.0f;
+        g = 1.0f;
+        b = 0.0f;
+        break;
+    case 5: // magenta
+        r = 1.0f;
+        g = 0.0f;
+        b = 1.0f;
+        break;
+    case 6: // blue
+        r = 1.0f;
+        g = 0.5f;
+        b = 0.0f;
+        break;
+    case 7: // orange
+        r = 0.3216f; 
+        g = 0.2549f;
+        b = 0.6431f;
+        break;
+    default: // gray (empty)
+        r = g = b = 0.2f;
+        break;
     }
 }
 
@@ -226,13 +235,9 @@ void drawCurrentPiece() {
     }
 }
 
-
-
 /*** @brief checks if current piece position is valid */
-bool isValidPosition(const TetrisPiece &piece)
-{
-    for (int i = 0; i < 4; i++)
-    {
+bool isValidPosition(const TetrisPiece &piece) {
+    for (int i = 0; i < 4; i++) {
         int blockX = piece.x + SHAPES[piece.type - 1][piece.rotation][i][0];
         int blockY = piece.y + SHAPES[piece.type - 1][piece.rotation][i][1];
 
@@ -276,8 +281,8 @@ bool attemptRotation(TetrisPiece &piece, int targetRotation) {
 }
 
 /*** @brief handles adding player score
- *   @param eventType (1 / 2 / 3) What triggered the score update (Line clear / soft drop / hard drop)
- *   @param pieceHeight Used only for score calculation on hard drops
+ * @param eventType (1 / 2 / 3) What triggered the score update (Line clear / soft drop / hard drop)
+ * @param pieceHeight Used only for score calculation on hard drops
  */
 void updateScore(int eventType, int pieceHeight = 0) { 
     switch(eventType) {
@@ -529,11 +534,12 @@ void swapPiece() { // Swap held piece
     std::cout << "\n\nHeld Piece: " << heldPiece.type << "\n";    // Debug message - tino
 }
 
-// =========== EXTRA UI =========== //
+// =========== GAME UI =========== //
 
 /*** @brief Draw score and next piece in top-left corner */
 void drawScore(){
     std::string scoreText="Score: "+std::to_string(score); // Score text
+    std::string heldPieceLabel = "Stored Piece";
     glColor3f(1,1,1);
     glRasterPos2f(-0.95f,0.85f);
     for(char c: scoreText) {
@@ -643,6 +649,10 @@ void gameTick(int value) {
 
 // =========== INPUT DETECTION =========== //
 
+float getTime() { // Helper function to get the current time. Used for smooth lateral piece movement
+    return glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
+}
+
 /*** @brief Handles keyboard inputs for normal keys. Inputs are based off of Tetr.io default settings. */
 void normalKeys(unsigned char key, int x, int y) {
     if (gameOver == false) {
@@ -670,38 +680,73 @@ void normalKeys(unsigned char key, int x, int y) {
     } glutPostRedisplay();
 }
 
-/*** @brief Handles arrow key inputs */
+/*** @brief Handles arrow key inputs - FIXED FOR SMOOTH MOVEMENT */
 void specialKeys(int key, int x, int y) {
-    if (gameOver == false) {
-        switch (key) {
-        case GLUT_KEY_DOWN: // SOFT DROP
-            updateScore(2);
-            if (!movePieceDown()) {
-                lockPiece();
-                spawnPiece();
-            }
-            break;
-        case GLUT_KEY_LEFT: // MOVE PIECE LEFT
-            movePieceLeft();
-            break;
-        case GLUT_KEY_RIGHT: // MOVE PIECE RIGHT
-            movePieceRight();
-            break;
+    if (gameOver) return;
+
+    float currentTime = getTime(); // Grab time once
+
+    switch (key) {
+    case GLUT_KEY_DOWN: // Soft Drop
+        updateScore(2);
+        if (!movePieceDown()) {
+            lockPiece();
+            spawnPiece();
         }
-    } glutPostRedisplay();
+        break;
+    case GLUT_KEY_LEFT:
+        if (!keyLeftHeld) { // First press: move immediately
+            movePieceLeft();
+            keyLeftHeld = true;
+            // Set delay for DAS (Delayed Auto Shift)
+            nextMoveTime = currentTime + dasDelay; 
+        }
+        break;
+    case GLUT_KEY_RIGHT:
+        if (!keyRightHeld) { // First press: move immediately
+            movePieceRight();
+            keyRightHeld = true;
+            // Set delay for DAS
+            nextMoveTime = currentTime + dasDelay; 
+        }
+        break;
+    }
+    glutPostRedisplay();
 }
 
-/*** @brief Handles window resizing */
-void reshape(int w, int h) {
-    if (w != WINDOW_X || h != WINDOW_Y) {
-        glutReshapeWindow(WINDOW_X, WINDOW_Y);
-        return; // get called again with the correct dimensions
+/*** @brief Handles arrow key releases - FIXED FOR SMOOTH MOVEMENT */
+void specialKeysUp(int key, int x, int y) {
+    switch (key) {
+    case GLUT_KEY_LEFT:
+        keyLeftHeld = false;
+        break;
+    case GLUT_KEY_RIGHT:
+        keyRightHeld = false;
+        break;
     }
+}
+
+/*** @brief Handles window resizing - CRASH FIXED */
+void reshape(int w, int h) {
+    // FIX: Do not call glutReshapeWindow inside reshape. 
+    // Just adapt the viewport and projection to the provided W and H.
+    
+    if (h == 0) h = 1; // Prevent divide by zero
+
     glViewport(0, 0, w, h);
+
     float aspect = (float)w / (float)h;
+
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    glOrtho(-aspect, aspect, -1.0, 1.0, -1.0, 1.0);
+    
+    // Adjust orthographic projection to maintain square aspect ratio
+    if (w >= h) {
+        glOrtho(-1.0 * aspect, 1.0 * aspect, -1.0, 1.0, -1.0, 1.0);
+    } else {
+        glOrtho(-1.0, 1.0, -1.0 / aspect, 1.0 / aspect, -1.0, 1.0);
+    }
+
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 }
@@ -711,6 +756,29 @@ void init() {
     srand(time(NULL));
     nextPiece.type = rand()%7 + 1;
     spawnPiece();
+}
+
+/*** @brief allows for smooth piece movements - NEW FUNCTION */
+void inputTick(int value) {
+    float currentTime = getTime();
+
+    if (!gameOver) {
+        // Handle Left Hold
+        if (keyLeftHeld && currentTime >= nextMoveTime) {
+            movePieceLeft();
+            // Once sliding, move at ARR speed (fast repeat)
+            nextMoveTime = currentTime + arrSpeed;
+            glutPostRedisplay();
+        }
+        // Handle Right Hold
+        if (keyRightHeld && currentTime >= nextMoveTime) {
+            movePieceRight();
+            // Once sliding, move at ARR speed (fast repeat)
+            nextMoveTime = currentTime + arrSpeed;
+            glutPostRedisplay();
+        }
+    }
+    glutTimerFunc(16, inputTick, 0); // Run approx 60 times a second
 }
 
 int main(int argc, char **argv) {
@@ -723,10 +791,14 @@ int main(int argc, char **argv) {
     init();
     glutDisplayFunc(display);
     glutKeyboardFunc(normalKeys);
-    glutSpecialFunc(specialKeys);
-    glutReshapeFunc(reshape);
-    glutTimerFunc(fallSpeed, gameTick, 0);
-    glutMainLoop();
 
+    glutSpecialFunc(specialKeys);
+    glutSpecialUpFunc(specialKeysUp); // Register Key Up
+
+    glutReshapeFunc(reshape);
+    glutTimerFunc(fallSpeed, gameTick, 0); // Gravity Loop
+    glutTimerFunc(16, inputTick, 0);       // Input Loop
+
+    glutMainLoop();
     return 0;
 }
