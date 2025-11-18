@@ -26,14 +26,12 @@ int swapsAvailable = 1;
 int fallSpeed = 1500;
 int fallSpeedLimit = 150;
 
-// Game Control - INPUT FIXES
+// Game Control
 bool keyLeftHeld = false;
 bool keyRightHeld = false;
 float nextMoveTime = 0.0f;
-
-// Input Tuning (DAS/ARR)
-float dasDelay = 0.2f;   // Delay before auto-shift (latency)
-float arrSpeed = 0.05f;  // Auto Repeat Rate (speed of slide)
+float dasDelay = 0.2f;                           // Delay before auto-shift (latency)
+float arrSpeed = 0.05f;                          // Auto Repeat Rate (speed of slide)
 
 bool gameOver = false;
 
@@ -45,24 +43,24 @@ const float GRID_LEFT = -GRID_WIDTH / 2.0f;      // Centering the grid sa screen
 const float GRID_BOTTOM = -GRID_HEIGHT / 2.0f;
 const float CELL_PADDING = 0.001f;               // make padding smaller
 
-struct TetrisPiece { // TetrisPiece struct for the diff pieces -nads
-    int type;        // 1-7 for the diff shapes
-    int rotation;    // for future rotation of piece; left, right, 180
-    int x, y;        // position on grid (column, row)
+struct TetrisPiece {                             // TetrisPiece struct for the diff pieces -nads
+    int type;                                    // 1-7 for the diff shapes
+    int rotation;                                // for future rotation of piece; left, right, 180
+    int x, y;                                    // position on grid (column, row)
 };
 
-TetrisPiece currentPiece;                  // Active Piece
-TetrisPiece heldPiece;                     // Stored Piece
-TetrisPiece nextPiece;                     // Next Piece to spawn
-std::vector<int> bag = {1,2,3,4,5,6,7};    // Pieces that can be spawned. Used for smart random.
+TetrisPiece currentPiece;                        // Active Piece
+TetrisPiece heldPiece;                           // Stored Piece
+TetrisPiece nextPiece;                           // Next Piece to spawn
+std::vector<int> bag = {1,2,3,4,5,6,7};          // Pieces that can be spawned. Used for smart random.
 
 // TetrisPiece shapes [type, rotation, 4 blocks/piece, xy offset]
 int SHAPES[7][4][4][2] = {
     { // Square piece (yellow)
-        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},  // rotation 0
-        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},  // rotation 1
-        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},  // rotation 2
-        {{0, 0}, {1, 0}, {0, 1}, {1, 1}}}, // rotation 3
+        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},        // rotation 0
+        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},        // rotation 1
+        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},        // rotation 2
+        {{0, 0}, {1, 0}, {0, 1}, {1, 1}}},       // rotation 3
     { // I piece (cyan)
         {{0, 0}, {1, 0}, {2, 0}, {3, 0}}, 
         {{2, 0}, {2, 1}, {2, 2}, {2, 3}},
@@ -531,15 +529,16 @@ void swapPiece() { // Swap held piece
         currentPiece.rotation = 0;
     }
     swapsAvailable--;
-    std::cout << "\n\nHeld Piece: " << heldPiece.type << "\n";    // Debug message - tino
+    std::cout << "\n\nHeld Piece: " << heldPiece.type << "\n";  // Debug message - tino
 }
 
 // =========== GAME UI =========== //
 
 /*** @brief Draw score and next piece in top-left corner */
 void drawScore(){
-    std::string scoreText="Score: "+std::to_string(score); // Score text
-    std::string heldPieceLabel = "Stored Piece";
+    std::string scoreText="Score: "+std::to_string(score);      // Score text
+    std::string nextPieceLabel = "NEXT";                        // Put this above the next piece box
+    std::string heldPieceLabel = "HOLD";                        // Put this above the held piece box
     glColor3f(1,1,1);
     glRasterPos2f(-0.95f,0.85f);
     for(char c: scoreText) {
@@ -680,11 +679,11 @@ void normalKeys(unsigned char key, int x, int y) {
     } glutPostRedisplay();
 }
 
-/*** @brief Handles arrow key inputs - FIXED FOR SMOOTH MOVEMENT */
+/*** @brief Handles arrow key inputs */
 void specialKeys(int key, int x, int y) {
     if (gameOver) return;
 
-    float currentTime = getTime(); // Grab time once
+    float currentTime = getTime();
 
     switch (key) {
     case GLUT_KEY_DOWN: // Soft Drop
@@ -695,26 +694,24 @@ void specialKeys(int key, int x, int y) {
         }
         break;
     case GLUT_KEY_LEFT:
-        if (!keyLeftHeld) { // First press: move immediately
+        if (!keyLeftHeld) { // MOVE PIECE LEFT (instant move on first press)
             movePieceLeft();
             keyLeftHeld = true;
-            // Set delay for DAS (Delayed Auto Shift)
-            nextMoveTime = currentTime + dasDelay; 
+            nextMoveTime = currentTime + dasDelay; // Set delay for DAS (Delayed Auto Shift) (look it up)
         }
         break;
     case GLUT_KEY_RIGHT:
-        if (!keyRightHeld) { // First press: move immediately
+        if (!keyRightHeld) { // MOVE PIECE LEFT (instant move on first press)
             movePieceRight();
             keyRightHeld = true;
-            // Set delay for DAS
-            nextMoveTime = currentTime + dasDelay; 
+            nextMoveTime = currentTime + dasDelay; // Set delay for DAS
         }
         break;
     }
     glutPostRedisplay();
 }
 
-/*** @brief Handles arrow key releases - FIXED FOR SMOOTH MOVEMENT */
+/*** @brief Handles arrow key releases */
 void specialKeysUp(int key, int x, int y) {
     switch (key) {
     case GLUT_KEY_LEFT:
@@ -726,17 +723,11 @@ void specialKeysUp(int key, int x, int y) {
     }
 }
 
-/*** @brief Handles window resizing - CRASH FIXED */
+/*** @brief Handles window resizing */
 void reshape(int w, int h) {
-    // FIX: Do not call glutReshapeWindow inside reshape. 
-    // Just adapt the viewport and projection to the provided W and H.
-    
     if (h == 0) h = 1; // Prevent divide by zero
-
     glViewport(0, 0, w, h);
-
     float aspect = (float)w / (float)h;
-
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
     
@@ -758,7 +749,7 @@ void init() {
     spawnPiece();
 }
 
-/*** @brief allows for smooth piece movements - NEW FUNCTION */
+/*** @brief allows for smooth piece movements */
 void inputTick(int value) {
     float currentTime = getTime();
 
@@ -791,14 +782,12 @@ int main(int argc, char **argv) {
     init();
     glutDisplayFunc(display);
     glutKeyboardFunc(normalKeys);
-
     glutSpecialFunc(specialKeys);
-    glutSpecialUpFunc(specialKeysUp); // Register Key Up
-
+    glutSpecialUpFunc(specialKeysUp);
     glutReshapeFunc(reshape);
-    glutTimerFunc(fallSpeed, gameTick, 0); // Gravity Loop
-    glutTimerFunc(16, inputTick, 0);       // Input Loop
-
+    glutTimerFunc(fallSpeed, gameTick, 0);  // Gravity Loop
+    glutTimerFunc(16, inputTick, 0);        // Input Loop
     glutMainLoop();
+    
     return 0;
 }
