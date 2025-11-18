@@ -3,64 +3,68 @@
 #include <cstdlib>
 #include <ctime>
 #include <string>
-#include <chrono>
-#include <thread>
+#include <chrono> // removable
+#include <thread> // removable
 #include <vector>
 #include <algorithm>
+#include <unistd.h>
 
 // =========== GLOBALS =========== //
 // Constants
-const int WINDOW_X = 1090;
-const int WINDOW_Y = 750;
-const int ROWS = 24;
+const int WINDOW_X = 1200;
+const int WINDOW_Y = 900;
+const int ROWS = 25;
 const int COLS = 10;
 
 // Game stats
 int level = 0;
 int score = 0;
 int linesCleared = 0;
-int clearedIncrement = 2;
-int linesClearedLevel1 = 5;
-int swapsPerTurn = 1;
+int totalLinesCleared = 0;
+int clearedIncrement = 2;                     // Additional line clears needed per level
+int baseLinesCleared = 8;                     // Starting requirement for line clears to level up
+int swapsPerTurn = 1;                         // Number of piece holds you can perform before current piece is locked
 int swapsAvailable = 1;
 int fallSpeed = 1500;
-int fallSpeedLimit = 150;
+int fallSpeedLimit = 150;                     // Max piece fall speed
 
 // Game Control
 bool keyLeftHeld = false;
 bool keyRightHeld = false;
+bool keyDownHeld = false;
 float nextMoveTime = 0.0f;
-float dasDelay = 0.2f;                           // Delay before auto-shift (latency)
-float arrSpeed = 0.05f;                          // Auto Repeat Rate (speed of slide)
+const float DAS_DELAY = 0.15f;                // Delay before auto-shift (latency)
+const float ARR_SPEED = 0.025f;               // Auto Repeat Rate (speed of slide)
+const int SPAWN_HEIGHT = 4;
 
 bool gameOver = false;
 
 int board[ROWS][COLS];
-const float CELL_SIZE = 0.08f;                   // single square cells's width and height 
-const float GRID_WIDTH = COLS * CELL_SIZE;       // Calculating grid dimensions from cell size
+const float CELL_SIZE = 0.07f;                // single square cells's width and height 
+const float GRID_WIDTH = COLS * CELL_SIZE;    // Calculating grid dimensions from cell size
 const float GRID_HEIGHT = ROWS * CELL_SIZE;
-const float GRID_LEFT = -GRID_WIDTH / 2.0f;      // Centering the grid sa screen
-const float GRID_BOTTOM = -GRID_HEIGHT / 2.0f;
-const float CELL_PADDING = 0.001f;               // make padding smaller
+const float GRID_LEFT = -GRID_WIDTH/2.0f;     // Centering the grid sa screen
+const float GRID_BOTTOM = -GRID_HEIGHT/2.0f;
+const float CELL_PADDING = 0.001f;            // make padding smaller
 
-struct TetrisPiece {                             // TetrisPiece struct for the diff pieces -nads
-    int type;                                    // 1-7 for the diff shapes
-    int rotation;                                // for future rotation of piece; left, right, 180
-    int x, y;                                    // position on grid (column, row)
+struct TetrisPiece {                          // TetrisPiece struct for the diff pieces -nads
+    int type;                                 // 1-7 for the diff shapes
+    int rotation;                             // for future rotation of piece; left, right, 180
+    int x, y;                                 // position on grid (column, row)
 };
 
-TetrisPiece currentPiece;                        // Active Piece
-TetrisPiece heldPiece;                           // Stored Piece
-TetrisPiece nextPiece;                           // Next Piece to spawn
-std::vector<int> bag = {1,2,3,4,5,6,7};          // Pieces that can be spawned. Used for smart random.
+TetrisPiece currentPiece;                     // Active Piece
+TetrisPiece heldPiece;                        // Stored Piece
+TetrisPiece nextPiece;                        // Next Piece to spawn (NOTE: If someone would like to turn this into an std::deque to show multiple next pieces, that would be great -tino :D)
+std::vector<int> bag = {1,2,3,4,5,6,7};       // Pieces that can be spawned. Used for smart random.
 
 // TetrisPiece shapes [type, rotation, 4 blocks/piece, xy offset]
 int SHAPES[7][4][4][2] = {
     { // Square piece (yellow)
-        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},        // rotation 0
-        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},        // rotation 1
-        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},        // rotation 2
-        {{0, 0}, {1, 0}, {0, 1}, {1, 1}}},       // rotation 3
+        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},     // rotation 0
+        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},     // rotation 1
+        {{0, 0}, {1, 0}, {0, 1}, {1, 1}},     // rotation 2
+        {{0, 0}, {1, 0}, {0, 1}, {1, 1}}},    // rotation 3
     { // I piece (cyan)
         {{0, 0}, {1, 0}, {2, 0}, {3, 0}}, 
         {{2, 0}, {2, 1}, {2, 2}, {2, 3}},
@@ -93,9 +97,14 @@ int SHAPES[7][4][4][2] = {
         {{0, 0}, {1, 0}, {1, 1}, {1, 2}}}};
 
 /*** @brief Applies piece colours
- * @param id = piece id | r, g, b = RGB values of piece
+ *   @param id piece id
+ *   @param r red value
+ *   @param g green value 
+ *   @param b blue value
+ *   @note remove / comment out THAT line if the group decides to -tino
  */
 void idToColor(int id, float &r, float &g, float &b) {
+    if (level > 10) id = rand()%7 + 1; // hehehehehehehehehe
     switch (id) {
     case 1: // yellow
         r = 1.0f;
@@ -132,6 +141,10 @@ void idToColor(int id, float &r, float &g, float &b) {
         g = 0.2549f;
         b = 0.6431f;
         break;
+    case 8: // light gray, for held piece
+        r = 0.6f;
+        g = 0.6f;
+        b = 0.6f;
     default: // gray (empty)
         r = g = b = 0.2f;
         break;
@@ -145,8 +158,8 @@ void drawGrid() {
     glColor3f(0, 0, 0);
     glBegin(GL_LINES);
 
-      const int VISIBLE_ROWS = ROWS - 4; // allowance at top for spawning pieces
-      const float GRID_TOP_VISIBLE = GRID_BOTTOM + (VISIBLE_ROWS * CELL_SIZE); // top of visible grid
+    const int VISIBLE_ROWS = ROWS - 5; // allowance at top for spawning pieces
+    const float GRID_TOP_VISIBLE = GRID_BOTTOM + (VISIBLE_ROWS * CELL_SIZE); // top of visible grid
 
     for (int c = 0; c <= COLS; c++) { // Vertical lines
         // new calculated constants
@@ -171,7 +184,7 @@ void drawCells() {
     float cellW = GRID_WIDTH / COLS;
     float cellH = GRID_HEIGHT / ROWS;
 
-    const int VISIBLE_ROWS = ROWS - 2;
+    const int VISIBLE_ROWS = ROWS - 5;
      // allowance at top for spawning pieces
     for (int r = 0; r < VISIBLE_ROWS; r++) {
         for (int c = 0; c < COLS; c++) {
@@ -210,6 +223,7 @@ void drawCurrentPiece() {
 
     float cr, cg, cb;
     idToColor(currentPiece.type, cr, cg, cb);
+
     glColor3f(cr, cg, cb);
 
     for (int i = 0; i < 4; i++) {
@@ -239,12 +253,10 @@ bool isValidPosition(const TetrisPiece &piece) {
         int blockX = piece.x + SHAPES[piece.type - 1][piece.rotation][i][0];
         int blockY = piece.y + SHAPES[piece.type - 1][piece.rotation][i][1];
 
-        // checks boundaries
-        if (blockX < 0 || blockX >= COLS || blockY < 0 || blockY >= ROWS)
+        if (blockX < 0 || blockX >= COLS || blockY < 0 || blockY >= ROWS) // checks boundaries
             return false;
 
-        // checks collision with existing blocks
-        if (board[blockY][blockX] != 0)
+        if (board[blockY][blockX] != 0) // checks collision with existing blocks
             return false;
     }
     return true;
@@ -266,7 +278,6 @@ bool attemptRotation(TetrisPiece &piece, int targetRotation) {
     for (int k = 0; k < kickCount; ++k) {
         piece.x = origX + kicks[k];
         if (isValidPosition(piece)) {
-            // success: piece.rotation already set and piece.x adjusted
             return true;
         }
     }
@@ -278,36 +289,40 @@ bool attemptRotation(TetrisPiece &piece, int targetRotation) {
     
 }
 
+/*** @brief Handles Level ups & associated game aspects */
+void updateLevel() {
+    if (linesCleared >= baseLinesCleared + (level * clearedIncrement)) {
+        linesCleared -= (baseLinesCleared + (level * clearedIncrement));
+        if (fallSpeed > fallSpeedLimit)
+            fallSpeed -= 150;
+        level++;
+        std::cout << "Level: " << level << "\n";
+        std::cout << "Lines cleared: " << linesCleared << "\n";
+        std::cout << "Fall Speed: " << fallSpeed << "\n";
+    }
+}
+
 /*** @brief handles adding player score
- * @param eventType (1 / 2 / 3) What triggered the score update (Line clear / soft drop / hard drop)
- * @param pieceHeight Used only for score calculation on hard drops
+ *   @param eventType What action triggered the score update (1: Line clear | 2: Soft drop | 3: hard drop)
+ *   @param pieceHeight Used only for score calculation on hard drops
  */
-void updateScore(int eventType, int pieceHeight = 0) { 
+void updateScore(int eventType, int pieceHeight = 0) {
     switch(eventType) {
-        case 1: // Line clear
-            score += (100 * (level + 1));
-            if (linesCleared >= linesClearedLevel1 + (level * clearedIncrement)) {
-                linesCleared -= (linesClearedLevel1 + (level * clearedIncrement));
-                if (fallSpeed > fallSpeedLimit) {
-                    fallSpeed -= 150;
-                }
-                level++;
-                std::cout << "Level: " << level << "\n";
-                std::cout << "Lines cleared: " << linesCleared << "\n";
-                std::cout << "Fall Speed: " << fallSpeed << "\n";
-            }
-            break;
-        case 2: // Soft drop
-            score++;
-            std::cout << "Soft drop\n";             // Debug message - tino
-            break;
-        case 3: // Hard drop
-            std::cout << pieceHeight << "\n";       // Debug message - tino
-            std::cout << currentPiece.y << "\n";    // Debug message - tino 
-            score += (pieceHeight - currentPiece.y)*2;
-            break;
-        default: // Auto falling
-            break;
+    case 1: // Line clear
+        score += (100 * (level + 1));
+        updateLevel();
+        break;
+    case 2: // Soft drop
+        score++;
+        std::cout << "Soft drop\n";             // Debug message - tino
+        break;
+    case 3: // Hard drop
+        std::cout << pieceHeight << "\n";       // Debug message - tino
+        std::cout << currentPiece.y << "\n";    // Debug message - tino 
+        score += (pieceHeight - currentPiece.y)*2;
+        break;
+    default: // Auto falling
+        break;
     }
 }
 
@@ -340,6 +355,7 @@ void checkFullLines() {
                 board[ROWS-1][col]=0;
             }
             linesCleared++;
+            totalLinesCleared++;
             std::cout << "Lines cleared:" << linesCleared << "\n";
             r--;
             updateScore(1);
@@ -392,7 +408,7 @@ void spawnPiece(){
     nextPiece.y = 0;
 
     currentPiece.x = COLS / 2 - 1;
-    currentPiece.y = ROWS - 6;
+    currentPiece.y = ROWS - SPAWN_HEIGHT;
     currentPiece.rotation = 0;
 
     if(!isValidPosition(currentPiece)){
@@ -448,14 +464,16 @@ void drawGhostPiece() {
 
 // =========== INPUT FUNCTIONALITY =========== //
 
-void movePieceLeft() { // move piece to left
+/*** @brief Shifts current piece to the left */
+void movePieceLeft() {
     currentPiece.x--;
     if (!isValidPosition(currentPiece))
         currentPiece.x++; // undo move
     std::cout << "Move Piece Left\n";
 }
 
-void movePieceRight() { // move piece to right
+/*** @brief Shifts current piece to the right */
+void movePieceRight() {
     currentPiece.x++;
     if (!isValidPosition(currentPiece))
         currentPiece.x--; // undo move
@@ -472,7 +490,8 @@ bool movePieceDown() {
     return true; // moved successfully
 }
 
-void hardDrop() { // space drop
+/*** @brief Teleports active piece to the earliest valid Y position */
+void hardDrop() {
     int pieceHeight = currentPiece.y;
     while(movePieceDown());
     updateScore(3, pieceHeight);
@@ -481,9 +500,8 @@ void hardDrop() { // space drop
     std::cout << "Hard drop\n";
 }
 
-// PACHECK PO NG ROTATION T___T
-// TODO: Adjust rotation logic, remove rotation collision detection for the top of the grid
-void rotatePieceRight() { // rotate piece cw with wall-kick attempts
+/*** @brief Rotates current piece clockwise */
+void rotatePieceRight() {
     int target = (currentPiece.rotation + 1) % 4;
     if (attemptRotation(currentPiece, target)) {
         std::cout << "Rotate Piece Right (with kick if needed)\n";
@@ -492,7 +510,8 @@ void rotatePieceRight() { // rotate piece cw with wall-kick attempts
     }
 }
 
-void rotatePieceLeft() { // rotate piece ccw with wall-kick attempts
+/*** @brief Rotates current piece anti-clockwise */
+void rotatePieceLeft() {
     int target = (currentPiece.rotation - 1 + 4) % 4;
     if (attemptRotation(currentPiece, target)) {
         std::cout << "Rotate Piece Left (with kick if needed)\n";
@@ -501,7 +520,8 @@ void rotatePieceLeft() { // rotate piece ccw with wall-kick attempts
     }
 }
 
-void rotatePiece180() { // rotate piece 180 with wall-kick attempts
+/*** @brief Rotates current piece 180 degrees */
+void rotatePiece180() {
     int target = (currentPiece.rotation + 2) % 4;
     if (attemptRotation(currentPiece, target)) {
         std::cout << "Rotate Piece 180 (with kick if needed)\n";
@@ -510,8 +530,8 @@ void rotatePiece180() { // rotate piece 180 with wall-kick attempts
     }
 }
 
-
-void swapPiece() { // Swap held piece
+/*** @brief Swaps the current piece with the held piece, or holds a piece if none is held yet */
+void holdPiece() {
     int temp;
     if (swapsAvailable <= 0) { // has already swapped this turn
         return;
@@ -525,7 +545,7 @@ void swapPiece() { // Swap held piece
         heldPiece.type = currentPiece.type;
         currentPiece.type = temp;
         currentPiece.x = COLS / 2 - 1;
-        currentPiece.y = ROWS - 3;
+        currentPiece.y = ROWS - SPAWN_HEIGHT;
         currentPiece.rotation = 0;
     }
     swapsAvailable--;
@@ -534,78 +554,110 @@ void swapPiece() { // Swap held piece
 
 // =========== GAME UI =========== //
 
-/*** @brief Draw score and next piece in top-left corner */
-void drawScore(){
-    std::string scoreText="Score: "+std::to_string(score);      // Score text
-    std::string nextPieceLabel = "NEXT";                        // Put this above the next piece box
-    std::string heldPieceLabel = "HOLD";                        // Put this above the held piece box
-    glColor3f(1,1,1);
-    glRasterPos2f(-0.95f,0.85f);
-    for(char c: scoreText) {
-        glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
+/*** @brief Helper func that draws a piece centered within a specific bounding box 
+ *   @param pieceType ID of piece to draw
+ *   @param boxLeft X of box's left edge
+ *   @param boxBottom Y of box's bottom edge
+ *   @param w box width
+ *   @param h box height
+ */
+void drawPieceInBox(int pieceType, float boxLeft, float boxBottom, float w, float h) {
+    if (pieceType == 0) return; // Don't draw if empty
+
+    // Find min/max bounds of the piece shape
+    int minX = 10, maxX = -1, minY = 10, maxY = -1;
+    for(int i = 0; i < 4; i++){
+        int x = SHAPES[pieceType-1][0][i][0];
+        int y = SHAPES[pieceType-1][0][i][1];
+        if(x < minX) minX = x;
+        if(x > maxX) maxX = x;
+        if(y < minY) minY = y;
+        if(y > maxY) maxY = y;
     }
 
-    // Next piece box background (dark gray)
-    glColor3f(0.2f,0.2f,0.2f);
-    glBegin(GL_QUADS);
-    glVertex2f(-0.95f,0.7f);
-    glVertex2f(-0.75f,0.7f);
-    glVertex2f(-0.75f,0.5f);
-    glVertex2f(-0.95f,0.5f);
-    glEnd();
+    // Calculate Scale to fit box
+    float scaleX = w / (maxX - minX + 1);
+    float scaleY = h / (maxY - minY + 1);
+    float scale = (scaleX < scaleY) ? scaleX : scaleY;
 
-    // Held Piece box
-    glBegin(GL_QUADS);
-    glVertex2f(-0.95f,0.4f);
-    glVertex2f(-0.75f,0.4f);
-    glVertex2f(-0.75f,0.2f);
-    glVertex2f(-0.95f,0.2f);
-    glEnd();
+    // Calculate point to center piece
+    float offsetX = boxLeft + (w - scale * (maxX - minX + 1)) / 2.0f;
+    float offsetY = boxBottom + (h - scale * (maxY - minY + 1)) / 2.0f;
 
-    // Draw next piece centered in the box
-    float boxLeft = -0.95f, boxBottom = 0.5f;
-    float boxWidth = 0.2f, boxHeight = 0.2f;
-
-    // find min/max x,y of piece
-    int minX = 10, maxX =- 1, minY = 10, maxY =-1;
-    for(int i = 0; i < 4; i++){
-        int x = SHAPES[nextPiece.type-1][0][i][0];
-        int y = SHAPES[nextPiece.type-1][0][i][1];
-        if(x<minX) minX=x;
-        if(x>maxX) maxX=x;
-        if(y<minY) minY=y;
-        if(y>maxY) maxY=y;
-    }
-    float scaleX = boxWidth/(maxX-minX+1);
-    float scaleY = boxHeight/(maxY-minY+1);
-    float scale = (scaleX<scaleY)?scaleX:scaleY;
-
-    float offsetX = boxLeft + (boxWidth - scale*(maxX-minX+1))/2.0f;
-    float offsetY = boxBottom + (boxHeight - scale*(maxY-minY+1))/2.0f;
-
-    float cr,cg,cb;
-    idToColor(nextPiece.type, cr,cg,cb);
-    glColor3f(cr,cg,cb);
+    // Draw piece components
+    float cr, cg, cb;
+    idToColor(pieceType, cr, cg, cb);
+    glColor3f(cr, cg, cb);
 
     for(int i = 0; i < 4; i++){
-        int bx = SHAPES[nextPiece.type-1][0][i][0];
-        int by = SHAPES[nextPiece.type-1][0][i][1];
+        int bx = SHAPES[pieceType-1][0][i][0];
+        int by = SHAPES[pieceType-1][0][i][1];
 
         float x = offsetX + (bx - minX) * scale;
         float y = offsetY + (by - minY) * scale;
 
         glBegin(GL_QUADS);
-        glVertex2f(x+0.002f, y+0.002f);
-        glVertex2f(x+scale-0.002f, y+0.002f);
-        glVertex2f(x+scale-0.002f, y+scale-0.002f);
-        glVertex2f(x+0.002f, y+scale-0.002f);
+        glVertex2f(x + 0.002f, y + 0.002f);
+        glVertex2f(x + scale - 0.002f, y + 0.002f);
+        glVertex2f(x + scale - 0.002f, y + scale - 0.002f);
+        glVertex2f(x + 0.002f, y + scale - 0.002f);
         glEnd();
     }
 }
 
+/*** @brief Draws critical game information */
+void drawHUD(){
+    // Text strings
+    std::string scoreText="Score: "+std::to_string(score);
+    std::string levelText="Level: "+std::to_string(level);
+    std::string linesText="Lines Cleared: "+std::to_string(totalLinesCleared);
+    std::string nextPieceLabel = "NEXT";
+    std::string heldPieceLabel = "HOLD";
+    std::string holdPrompt = "[C]";
+    
+    // Draw text
+    glColor3f(1,1,1);
+    glRasterPos2f(-0.95f,0.85f);
+    for(char c: scoreText) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
+
+    glRasterPos2f(-0.55f,0.85f);
+    for(char c: levelText) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
+
+    glRasterPos2f(-0.95f,0.75f);
+    for(char c: linesText) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
+
+    glRasterPos2f(-0.65f, 0.53f);
+    for(char c : nextPieceLabel) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_12, c);
+
+    if(swapsAvailable == 0) {glColor3f(1,0,0);} // Red text to indicate unavailable swap moves
+    glRasterPos2f(0.45f, 0.53f);
+    for(char c : heldPieceLabel) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_12, c);
+
+    glRasterPos2f(0.54f, 0.53f);
+    for(char c : holdPrompt) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_12, c);
+
+    // Next piece box background (dark gray)
+    glColor3f(0.2f,0.2f,0.2f);
+    glBegin(GL_QUADS);
+    glVertex2f(-0.66f,0.51f);
+    glVertex2f(-0.44f,0.51f);
+    glVertex2f(-0.44f,0.29f);
+    glVertex2f(-0.66f,0.29f);
+
+    // Held Piece box
+    glVertex2f(0.66f,0.51f);
+    glVertex2f(0.44f,0.51f);
+    glVertex2f(0.44f,0.29f);
+    glVertex2f(0.66f,0.29f);
+    glEnd();
+
+    // Draw Pieces
+    drawPieceInBox(nextPiece.type, -0.65f, 0.3f, 0.2f, 0.2f);
+    drawPieceInBox(heldPiece.type, 0.45f, 0.3f, 0.2f, 0.2f);
+}
+
 void display(){
     glClear(GL_COLOR_BUFFER_BIT);
-
     if(gameOver){
         // darker semi-transparent overlay
         glColor4f(0.0,0.0,0.0,0.8);
@@ -628,13 +680,15 @@ void display(){
         drawGhostPiece();
         drawCurrentPiece();
         drawGrid();
-        drawScore();
+        drawHUD();
     }
 
     glFlush();
 }
 
-/*** @brief Main game tick callback */
+/*** @brief Main game tick callback 
+ *   @param value glut timer function standard, do not remove
+*/
 void gameTick(int value) {
     if (!gameOver) {
         if(!movePieceDown()){
@@ -665,9 +719,8 @@ void normalKeys(unsigned char key, int x, int y) {
         case 'a': // ROTATE PIECE 180
             rotatePiece180();
             break;
-        case 'c':
-        case 'v': // SWAP STORED PIECE
-            swapPiece();
+        case 'c': // SWAP STORED PIECE
+            holdPiece();
             break;
         case ' ': // HARD DROP
             hardDrop();
@@ -687,24 +740,30 @@ void specialKeys(int key, int x, int y) {
 
     switch (key) {
     case GLUT_KEY_DOWN: // Soft Drop
-        updateScore(2);
         if (!movePieceDown()) {
             lockPiece();
             spawnPiece();
+        } else {
+            if (!keyDownHeld) {
+                updateScore(2);
+                movePieceDown;
+                keyDownHeld = true;
+                nextMoveTime = currentTime + DAS_DELAY;
+            }
         }
         break;
     case GLUT_KEY_LEFT:
         if (!keyLeftHeld) { // MOVE PIECE LEFT (instant move on first press)
             movePieceLeft();
             keyLeftHeld = true;
-            nextMoveTime = currentTime + dasDelay; // Set delay for DAS (Delayed Auto Shift) (look it up)
+            nextMoveTime = currentTime + DAS_DELAY; // Set delay for DAS (Delayed Auto Shift) (look it up)
         }
         break;
     case GLUT_KEY_RIGHT:
         if (!keyRightHeld) { // MOVE PIECE LEFT (instant move on first press)
             movePieceRight();
             keyRightHeld = true;
-            nextMoveTime = currentTime + dasDelay; // Set delay for DAS
+            nextMoveTime = currentTime + DAS_DELAY; // Set delay for DAS
         }
         break;
     }
@@ -714,6 +773,9 @@ void specialKeys(int key, int x, int y) {
 /*** @brief Handles arrow key releases */
 void specialKeysUp(int key, int x, int y) {
     switch (key) {
+    case GLUT_KEY_DOWN:
+        keyDownHeld = false;
+        break;
     case GLUT_KEY_LEFT:
         keyLeftHeld = false;
         break;
@@ -749,23 +811,28 @@ void init() {
     spawnPiece();
 }
 
-/*** @brief allows for smooth piece movements */
+/*** @brief Allows for smooth piece movements 
+ *   @param value glut timer function standard, do not remove
+*/
 void inputTick(int value) {
     float currentTime = getTime();
 
     if (!gameOver) {
-        // Handle Left Hold
-        if (keyLeftHeld && currentTime >= nextMoveTime) {
-            movePieceLeft();
-            // Once sliding, move at ARR speed (fast repeat)
-            nextMoveTime = currentTime + arrSpeed;
+        
+        if (keyDownHeld && currentTime >= nextMoveTime) {  // Handle Down Hold
+            movePieceDown();
+            updateScore(2);
+            nextMoveTime = currentTime + ARR_SPEED; // Once sliding, move at ARR speed (fast repeat)
             glutPostRedisplay();
         }
-        // Handle Right Hold
-        if (keyRightHeld && currentTime >= nextMoveTime) {
+        if (keyLeftHeld && currentTime >= nextMoveTime) {  // Handle Left Hold
+            movePieceLeft();
+            nextMoveTime = currentTime + ARR_SPEED;
+            glutPostRedisplay();
+        }
+        if (keyRightHeld && currentTime >= nextMoveTime) { // Handle Right Hold
             movePieceRight();
-            // Once sliding, move at ARR speed (fast repeat)
-            nextMoveTime = currentTime + arrSpeed;
+            nextMoveTime = currentTime + ARR_SPEED;
             glutPostRedisplay();
         }
     }
@@ -776,7 +843,7 @@ int main(int argc, char **argv) {
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_SINGLE | GLUT_RGB);
     glutInitWindowSize(WINDOW_X, WINDOW_Y);
-    glutInitWindowPosition((glutGet(GLUT_SCREEN_WIDTH) - WINDOW_X) / 2, 100);
+    glutInitWindowPosition((glutGet(GLUT_SCREEN_WIDTH) - WINDOW_X) / 2, 80);
     glutCreateWindow("ByteBlocks");
 
     init();
@@ -788,6 +855,6 @@ int main(int argc, char **argv) {
     glutTimerFunc(fallSpeed, gameTick, 0);  // Gravity Loop
     glutTimerFunc(16, inputTick, 0);        // Input Loop
     glutMainLoop();
-    
+
     return 0;
 }
