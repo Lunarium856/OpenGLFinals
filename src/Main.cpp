@@ -35,7 +35,7 @@ bool keyDownHeld = false;
 float nextMoveTime = 0.0f;
 const float DAS_DELAY = 0.15f;                // Delay before auto-shift (latency)
 const float ARR_SPEED = 0.025f;               // Auto Repeat Rate (speed of slide)
-const int SPAWN_HEIGHT = 4;
+const int SPAWN_HEIGHT = 6;
 
 bool gameOver = false;
 
