@@ -6,6 +6,7 @@
 #include <chrono> // removable
 #include <thread> // removable
 #include <vector>
+#include <deque>  // added this for the next pieces queue 
 #include <algorithm>
 #include <unistd.h>
 
@@ -54,8 +55,9 @@ struct TetrisPiece {                          // TetrisPiece struct for the diff
 };
 
 TetrisPiece currentPiece;                     // Active Piece
-TetrisPiece heldPiece;                        // Stored Piece
-TetrisPiece nextPiece;                        // Next Piece to spawn (NOTE: If someone would like to turn this into an std::deque to show multiple next pieces, that would be great -tino :D)
+TetrisPiece heldPiece;       
+std::deque<TetrisPiece> nextPieces;                 // modified this froma single next piece to a deque to hold multiple next pieces
+// TetrisPiece nextPiece;                        // Next Piece to spawn (NOTE: If someone would like to turn this into an std::deque to show multiple next pieces, that would be great -tino :D)
 std::vector<int> bag = {1,2,3,4,5,6,7};       // Pieces that can be spawned. Used for smart random.
 
 // TetrisPiece shapes [type, rotation, 4 blocks/piece, xy offset]
@@ -376,7 +378,65 @@ void lockPiece() {
     checkFullLines();
 }
 
+// Added this function to get nextPiece from bag system 
+/*** @brief Extracted: Picks a piece ID uisng the 7-bag system */
+int getNextPieceTypeFromBag() {
+    int c = 0;
+    for(int i = 0; i < 7; i++){ // check if bag is empty 
+        if (bag[i] == 0) {c++;}
+    }
+
+    if (c == 7) { // refill if bag is empty
+        for (int i = 0; i < 7; i++) {
+            bag[i] = i+1;
+        }
+        // std::cout << "bag is refilled\n";
+    }
+
+    int pieceId = 0;
+    int index = 0;
+    do {
+        index = rand() % 7;
+        pieceId = bag[index];
+    } while (pieceId == 0);
+
+    bag[index] = 0;
+    return pieceId;
+}
+
+
+// modified the spawnPiece fuction to use nextPieces deque
 /*** @brief Creates a new piece based on given type */
+
+void spawnPiece(){                                      
+    if (!nextPieces.empty()) {                              // take the next piece from the front of the queue
+        currentPiece = nextPieces.front();
+        nextPieces.pop_front();
+    } else {
+        currentPiece.type = getNextPieceTypeFromBag();      // fallback safety if queue is somehow empty
+    }
+
+    std::cout << "Piece type: " << currentPiece.type << "\n";
+
+    TetrisPiece newNext;                                    // generating a new piece and push to back queue
+    newNext.type = getNextPieceTypeFromBag();
+    newNext.rotation = 0;
+    newNext.x = 0;
+    newNext.y = 0;
+    nextPieces.push_back(newNext);
+
+    currentPiece.x = COLS / 2 - 1;                          // set position for the current active piece
+    currentPiece.y = ROWS - SPAWN_HEIGHT;
+    currentPiece.rotation = 0;
+
+    if(!isValidPosition(currentPiece)){
+        gameOver = true;
+        std::cout<<"GAME OVER!\n";
+    }
+
+
+}
+/* old code  for spawning piece - keisha
 void spawnPiece(){
     currentPiece = nextPiece;
     std::cout << "Piece type: " << currentPiece.type << "\n";
@@ -416,6 +476,7 @@ void spawnPiece(){
         std::cout<<"GAME OVER!\n";
     }
 }
+*/
 
 /*** @brief Draws a semi-transparent indicator of where the current piece will land */
 void drawGhostPiece() {
@@ -651,8 +712,17 @@ void drawHUD(){
     glVertex2f(0.66f,0.29f);
     glEnd();
 
+    // added this for drawing deque of the nextPieces
+    float startY = 0.3f;                                // loop through the first 3 items in the deque
+    float gap = 0.22f;  // gap between pieces
+
+    for (size_t i = 0; i < nextPieces.size() && i < 3; i++) {
+        drawPieceInBox(nextPieces[i].type, -0.65f, startY - (i * gap), 0.2f, 0.2f);
+    
+    }
+
     // Draw Pieces
-    drawPieceInBox(nextPiece.type, -0.65f, 0.3f, 0.2f, 0.2f);
+    // drawPieceInBox(nextPiece.type, -0.65f, 0.3f, 0.2f, 0.2f);
     drawPieceInBox(heldPiece.type, 0.45f, 0.3f, 0.2f, 0.2f);
 }
 
@@ -807,8 +877,15 @@ void reshape(int w, int h) {
 void init() {
     glClearColor(0.15f,0.15f,0.15f,1.0f); // dark background
     srand(time(NULL));
-    nextPiece.type = rand()%7 + 1;
-    spawnPiece();
+
+    for (int i = 0; i < 3; i++) {                   // added this to fill the queue with 3 initial pieces
+        TetrisPiece p;
+        p.type = getNextPieceTypeFromBag();
+        p.rotation = 0; p.x = 0; p.y = 0;
+        nextPieces.push_back(p);
+    }
+    //nextPiece.type = rand()%7 + 1;
+    spawnPiece();                                   // This moves one from queue to board, adds a 4th to back
 }
 
 /*** @brief Allows for smooth piece movements 
