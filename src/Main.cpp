@@ -36,17 +36,17 @@ bool keyDownHeld = false;
 float nextMoveTime = 0.0f;
 const float DAS_DELAY = 0.15f;                // Delay before auto-shift (latency)
 const float ARR_SPEED = 0.025f;               // Auto Repeat Rate (speed of slide)
-const int SPAWN_HEIGHT = 7;                   // Rows above visible grid where pieces spawn
+const int SPAWN_HEIGHT = 4;                   // Rows above visible grid where pieces spawn
 
 bool gameOver = false;
 
 int board[ROWS][COLS];
-const float CELL_SIZE = 0.07f;                // single square cells's width and height 
+const float CELL_SIZE = 0.08f;                // single square cells's width and height 
 const float GRID_WIDTH = COLS * CELL_SIZE;    // Calculating grid dimensions from cell size
 const float GRID_HEIGHT = ROWS * CELL_SIZE;
 const float GRID_LEFT = -GRID_WIDTH/2.0f;     // Centering the grid sa screen
-const float GRID_BOTTOM = -GRID_HEIGHT/2.0f;
-const float CELL_PADDING = 0.001f;            // make padding smaller
+const float GRID_BOTTOM = (-GRID_HEIGHT/2.0f)+0.05f;
+const float CELL_PADDING = 0.002f;            // make padding smaller
 
 struct TetrisPiece {                          // TetrisPiece struct for the diff pieces -nads
     int type;                                 // 1-7 for the diff shapes
@@ -55,9 +55,8 @@ struct TetrisPiece {                          // TetrisPiece struct for the diff
 };
 
 TetrisPiece currentPiece;                     // Active Piece
-TetrisPiece heldPiece;       
-std::deque<TetrisPiece> nextPieces;                 // modified this froma single next piece to a deque to hold multiple next pieces
-// TetrisPiece nextPiece;                        // Next Piece to spawn (NOTE: If someone would like to turn this into an std::deque to show multiple next pieces, that would be great -tino :D)
+TetrisPiece heldPiece;                        // Stored Piece
+std::deque<TetrisPiece> nextPieces;           // Queue of next pieces
 std::vector<int> bag = {1,2,3,4,5,6,7};       // Pieces that can be spawned. Used for smart random.
 
 // TetrisPiece shapes [type, rotation, 4 blocks/piece, xy offset]
@@ -157,6 +156,15 @@ void idToColor(int id, float &r, float &g, float &b) {
 
 /*** @brief Draws the game grid */
 void drawGrid() {
+    // Grid BG
+    glColor3f(0.1961, 0.1961, 0.1961);
+    glBegin(GL_QUADS);
+    glVertex2f(GRID_LEFT, GRID_BOTTOM);
+    glVertex2f(GRID_LEFT, -GRID_BOTTOM);
+    glVertex2f(-GRID_LEFT, -GRID_BOTTOM);
+    glVertex2f(-GRID_LEFT, GRID_BOTTOM);
+    glEnd();
+
     glColor3f(0, 0, 0);
     glBegin(GL_LINES);
 
@@ -166,7 +174,6 @@ void drawGrid() {
     for (int c = 0; c <= COLS; c++) { // Vertical lines
         // new calculated constants
         float x = GRID_LEFT + (c * CELL_SIZE);
-
         glVertex2f(x, GRID_BOTTOM);
         glVertex2f(x, GRID_TOP_VISIBLE); // draw to top of grid
         
@@ -195,7 +202,7 @@ void drawCells() {
 
             float cr, cg, cb;
             idToColor(id, cr, cg, cb);
-            glColor3f(cr, cg, cb);
+            glColor3f(0.2510, 0.2510, 0.2510);
             // compute bottom-left
             float x = GRID_LEFT + c * cellW;
             float y = GRID_BOTTOM + r * cellH;
@@ -378,7 +385,6 @@ void lockPiece() {
     checkFullLines();
 }
 
-// Added this function to get nextPiece from bag system 
 /*** @brief Extracted: Picks a piece ID uisng the 7-bag system */
 int getNextPieceTypeFromBag() {
     int c = 0;
@@ -404,10 +410,7 @@ int getNextPieceTypeFromBag() {
     return pieceId;
 }
 
-
-// modified the spawnPiece fuction to use nextPieces deque
 /*** @brief Creates a new piece based on given type */
-
 void spawnPiece(){                                      
     if (!nextPieces.empty()) {                              // take the next piece from the front of the queue
         currentPiece = nextPieces.front();
@@ -433,50 +436,7 @@ void spawnPiece(){
         gameOver = true;
         std::cout<<"GAME OVER!\n";
     }
-
-
 }
-/* old code  for spawning piece - keisha
-void spawnPiece(){
-    currentPiece = nextPiece;
-    std::cout << "Piece type: " << currentPiece.type << "\n";
-
-    int c = 0;
-    for(int i = 0; i < 7; i++) { // Check if bag is empty (all values are 0)
-        if (bag[i] == 0) {c++;}
-    }
-
-    if (c == 7) { // refill bag if empty
-        for (int i = 0; i < 7; i++) {
-            bag[i] = i+1;
-        } std::cout << "bag refilled\n";
-    }
-
-    // Choose a valid piece
-    int pieceId = 0; 
-    int index = 0;
-    do {
-        index = rand() % 7;
-        pieceId = bag[index];
-    } while (pieceId == 0);
-
-    bag[index] = 0;
-    nextPiece.type = pieceId;
-
-    nextPiece.rotation = 0;
-    nextPiece.x = 0; // reset for preview calculation
-    nextPiece.y = 0;
-
-    currentPiece.x = COLS / 2 - 1;
-    currentPiece.y = ROWS - SPAWN_HEIGHT;
-    currentPiece.rotation = 0;
-
-    if(!isValidPosition(currentPiece)){
-        gameOver = true;
-        std::cout<<"GAME OVER!\n";
-    }
-}
-*/
 
 /*** @brief Draws a semi-transparent indicator of where the current piece will land */
 void drawGhostPiece() {
@@ -627,7 +587,7 @@ void drawPieceInBox(int pieceType, float boxLeft, float boxBottom, float w, floa
 
     // Find min/max bounds of the piece shape
     int minX = 10, maxX = -1, minY = 10, maxY = -1;
-    for(int i = 0; i < 4; i++){
+    for (int i = 0; i < 4; i++) {
         int x = SHAPES[pieceType-1][0][i][0];
         int y = SHAPES[pieceType-1][0][i][1];
         if(x < minX) minX = x;
@@ -640,6 +600,7 @@ void drawPieceInBox(int pieceType, float boxLeft, float boxBottom, float w, floa
     float scaleX = w / (maxX - minX + 1);
     float scaleY = h / (maxY - minY + 1);
     float scale = (scaleX < scaleY) ? scaleX : scaleY;
+    if (pieceType == 1) {scale *= 0.75f;} // Scale down yellow piece a bit 
 
     // Calculate point to center piece
     float offsetX = boxLeft + (w - scale * (maxX - minX + 1)) / 2.0f;
@@ -681,49 +642,45 @@ void drawHUD(){
     glRasterPos2f(-0.95f,0.85f);
     for(char c: scoreText) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
 
-    glRasterPos2f(-0.55f,0.85f);
+    glRasterPos2f(-0.95f,0.75f);
     for(char c: levelText) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
 
-    glRasterPos2f(-0.95f,0.75f);
+    glRasterPos2f(-0.95f,0.65f);
     for(char c: linesText) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
 
-    glRasterPos2f(-0.65f, 0.53f);
+    glRasterPos2f(0.45f, 0.53f);
     for(char c : nextPieceLabel) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_12, c);
 
     if(swapsAvailable == 0) {glColor3f(1,0,0);} // Red text to indicate unavailable swap moves
-    glRasterPos2f(0.45f, 0.53f);
+    glRasterPos2f(-0.65f, 0.53f);
     for(char c : heldPieceLabel) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_12, c);
 
-    glRasterPos2f(0.54f, 0.53f);
+    glRasterPos2f(-0.53f, 0.53f);
     for(char c : holdPrompt) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_12, c);
 
     // Next piece box background (dark gray)
+    float gap = 0.225f;     // gap between pieces
     glColor3f(0.2f,0.2f,0.2f);
     glBegin(GL_QUADS);
+    for (int i = 0; i < 3; i++) {
+        glVertex2f(0.66f,0.51f - (i * gap));
+        glVertex2f(0.44f,0.51f - (i * gap));
+        glVertex2f(0.44f,0.29f - (i * gap));
+        glVertex2f(0.66f,0.29f - (i * gap));
+    }
+
+    // Held Piece box
     glVertex2f(-0.66f,0.51f);
     glVertex2f(-0.44f,0.51f);
     glVertex2f(-0.44f,0.29f);
     glVertex2f(-0.66f,0.29f);
-
-    // Held Piece box
-    glVertex2f(0.66f,0.51f);
-    glVertex2f(0.44f,0.51f);
-    glVertex2f(0.44f,0.29f);
-    glVertex2f(0.66f,0.29f);
     glEnd();
 
-    // added this for drawing deque of the nextPieces
-    float startY = 0.3f;                                // loop through the first 3 items in the deque
-    float gap = 0.22f;  // gap between pieces
-
-    for (size_t i = 0; i < nextPieces.size() && i < 3; i++) {
-        drawPieceInBox(nextPieces[i].type, -0.65f, startY - (i * gap), 0.2f, 0.2f);
-    
-    }
-
     // Draw Pieces
-    // drawPieceInBox(nextPiece.type, -0.65f, 0.3f, 0.2f, 0.2f);
-    drawPieceInBox(heldPiece.type, 0.45f, 0.3f, 0.2f, 0.2f);
+    float startY = 0.3f;   // loop through the first 3 items in the deque
+    for (size_t i = 0; i < nextPieces.size() && i < 3; i++)
+        drawPieceInBox(nextPieces[i].type, 0.45f, startY - (i * gap), 0.2f, 0.2f);
+    drawPieceInBox(heldPiece.type, -0.65f, 0.3f, 0.2f, 0.2f);
 }
 
 void display(){
@@ -746,10 +703,10 @@ void display(){
         glRasterPos2f(-0.35f,-0.1f);
         for(char c:scoreText) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
     } else {
-        drawCells();
-        drawGhostPiece();
-        drawCurrentPiece();
         drawGrid();
+        drawCells();
+        drawCurrentPiece();
+        drawGhostPiece();
         drawHUD();
     }
 
