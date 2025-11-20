@@ -25,19 +25,21 @@ int totalLinesCleared = 0;
 int clearedIncrement = 2;                     // Additional line clears needed per level
 int baseLinesCleared = 8;                     // Starting requirement for line clears to level up
 int swapsPerTurn = 1;                         // Number of piece holds you can perform before current piece is locked
-int swapsAvailable = 1;
-int fallSpeed = 1500;
-int fallSpeedLimit = 150;                     // Max piece fall speed
+int swapsAvailable = swapsPerTurn;
+int fallSpeed = 1500;                         // Interval in ms for piece gravity
+int fallSpeedLimit = 150;                     // Max falling speed for pieces
 
 // Game Control
 bool keyLeftHeld = false;
 bool keyRightHeld = false;
 bool keyDownHeld = false;
+bool hangTime = false;
 float nextMoveTime = 0.0f;
 const float DAS_DELAY = 0.15f;                // Delay before auto-shift (latency)
 const float ARR_SPEED = 0.025f;               // Auto Repeat Rate (speed of slide)
 const int SPAWN_HEIGHT = 4;                   // Rows above visible grid where pieces spawn
 
+bool paused = false;
 bool gameOver = false;
 
 int board[ROWS][COLS];
@@ -305,8 +307,7 @@ void updateLevel() {
         if (fallSpeed > fallSpeedLimit)
             fallSpeed -= 150;
         level++;
-        std::cout << "Level: " << level << "\n";
-        std::cout << "Lines cleared: " << linesCleared << "\n";
+        glClearColor(0.15f + (level*0.015), 0.15f, 0.15f + level*0.025, 1.0f);
         std::cout << "Fall Speed: " << fallSpeed << "\n";
     }
 }
@@ -713,20 +714,6 @@ void display(){
     glFlush();
 }
 
-/*** @brief Main game tick callback 
- *   @param value glut timer function standard, do not remove
-*/
-void gameTick(int value) {
-    if (!gameOver) {
-        if(!movePieceDown()){
-            lockPiece();
-            spawnPiece();
-        }
-        glutPostRedisplay();
-        glutTimerFunc(fallSpeed, gameTick, 0);
-    }
-}
-
 // =========== INPUT DETECTION =========== //
 
 float getTime() { // Helper function to get the current time. Used for smooth lateral piece movement
@@ -735,28 +722,29 @@ float getTime() { // Helper function to get the current time. Used for smooth la
 
 /*** @brief Handles keyboard inputs for normal keys. Inputs are based off of Tetr.io default settings. */
 void normalKeys(unsigned char key, int x, int y) {
-    if (gameOver == false) {
-        switch (key) {
-        case 'z': // ROTATE PIECE LEFT
-            rotatePieceLeft();
-            break;
-        case 'x': // ROTATE PIECE RIGHT
-            rotatePieceRight();
-            break;
-        case 'a': // ROTATE PIECE 180
-            rotatePiece180();
-            break;
-        case 'c': // SWAP STORED PIECE
-            holdPiece();
-            break;
-        case ' ': // HARD DROP
-            hardDrop();
-            break;
-        case 27: // PAUSE GAME
-            std::cout << "Pause Game\n";
-            break;
-        }
-    } glutPostRedisplay();
+    if (gameOver) return;
+    switch (key) {
+    case 'z': // ROTATE PIECE LEFT
+        rotatePieceLeft();
+        break;
+    case 'x': // ROTATE PIECE RIGHT
+        rotatePieceRight();
+        break;
+    case 'a': // ROTATE PIECE 180
+        rotatePiece180();
+        break;
+    case 'c': // SWAP STORED PIECE
+        holdPiece();
+        break;
+    case ' ': // HARD DROP
+        hardDrop();
+        break;
+    case 27: // PAUSE GAME
+        std::cout << "Pause Game\n";
+        // TODO
+        break;
+    }
+    glutPostRedisplay();
 }
 
 /*** @brief Handles arrow key inputs */
@@ -764,7 +752,6 @@ void specialKeys(int key, int x, int y) {
     if (gameOver) return;
 
     float currentTime = getTime();
-
     switch (key) {
     case GLUT_KEY_DOWN: // Soft Drop
         if (!movePieceDown()) {
@@ -812,6 +799,8 @@ void specialKeysUp(int key, int x, int y) {
     }
 }
 
+// =========== GAME LOOP CONTROL =========== //
+
 /*** @brief Handles window resizing */
 void reshape(int w, int h) {
     if (h == 0) h = 1; // Prevent divide by zero
@@ -843,6 +832,20 @@ void init() {
     }
     //nextPiece.type = rand()%7 + 1;
     spawnPiece();                                   // This moves one from queue to board, adds a 4th to back
+}
+
+/*** @brief Main game tick callback 
+ *   @param value glut timer function standard, do not remove
+*/
+void gameTick(int value) {
+    if (!gameOver) {
+        if(!movePieceDown()){
+            lockPiece();
+            spawnPiece();
+        }
+        glutPostRedisplay();
+        glutTimerFunc(fallSpeed, gameTick, 0);
+    }
 }
 
 /*** @brief Allows for smooth piece movements 
