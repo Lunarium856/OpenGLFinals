@@ -24,20 +24,25 @@ int linesCleared = 0;
 int totalLinesCleared = 0;
 int clearedIncrement = 2;                     // Additional line clears needed per level
 int baseLinesCleared = 8;                     // Starting requirement for line clears to level up
-int swapsPerTurn = 1;                         // Number of piece holds you can perform before current piece is locked
-int swapsAvailable = swapsPerTurn;
 int fallSpeed = 1500;                         // Interval in ms for piece gravity
 int fallSpeedLimit = 150;                     // Max falling speed for pieces
 
 // Game Control
-bool keyLeftHeld = false;
-bool keyRightHeld = false;
-bool keyDownHeld = false;
-bool hangTime = false;
-float nextMoveTime = 0.0f;
+const int SWAPS_PER_TURN = 1;                 // Number of piece holds you can perform before current piece is locked
+const float LOCK_DELAY = 0.5f;                // 500ms lock delay (Standard)
 const float DAS_DELAY = 0.15f;                // Delay before auto-shift (latency)
 const float ARR_SPEED = 0.025f;               // Auto Repeat Rate (speed of slide)
 const int SPAWN_HEIGHT = 4;                   // Rows above visible grid where pieces spawn
+const int MAX_HANG_TIME_RESETS = 8;           // How many valid moves can be performed to stall piece locking
+bool keyLeftHeld = false;
+bool keyRightHeld = false;
+bool keyDownHeld = false;
+bool inHangTime = false;
+int hangTimeResets = 0;
+int swapsAvailable = SWAPS_PER_TURN;
+float lockStartTime = 0.0f;
+float nextMoveTime = 0.0f;
+
 
 bool paused = false;
 bool gameOver = false;
@@ -382,7 +387,7 @@ void lockPiece() {
         if (blockY >= 0 && blockY < ROWS && blockX >= 0 && blockX < COLS)
             board[blockY][blockX] = currentPiece.type;
     }
-    swapsAvailable = swapsPerTurn;
+    swapsAvailable = SWAPS_PER_TURN;
     checkFullLines();
 }
 
@@ -419,8 +424,8 @@ void spawnPiece(){
     } else {
         currentPiece.type = getNextPieceTypeFromBag();      // fallback safety if queue is somehow empty
     }
-
-    std::cout << "Piece type: " << currentPiece.type << "\n";
+    hangTimeResets = 0;
+    inHangTime = false;
 
     TetrisPiece newNext;                                    // generating a new piece and push to back queue
     newNext.type = getNextPieceTypeFromBag();
@@ -486,19 +491,46 @@ void drawGhostPiece() {
 
 // =========== INPUT FUNCTIONALITY =========== //
 
+/*** @brief Handles the delay betweem when a piece hits the ground & when it gets locked */
+void hangTime(int value) {
+    int hangChecks = 3;
+    if (inHangTime && hangChecks > 0) {
+        glutTimerFunc(300, hangTime, 0);
+        hangChecks--;
+    } else {
+        lockPiece();
+        spawnPiece();
+    }
+}
+
+/*** @brief Resets the lock timer if the player hasn't exceeded the move limit */
+void resetHangTime() {
+    if (inHangTime) {
+        if (hangTimeResets < MAX_HANG_TIME_RESETS) {
+            lockStartTime = getTime();
+            hangTimeResets++;
+            std::cout << "Hangtime extended (" << hangTimeResets << "/" << MAX_HANG_TIME_RESETS << ")\n";
+        } else {
+            std::cout << "Hangtime ended\n";
+        }
+    }
+}
+
 /*** @brief Shifts current piece to the left */
 void movePieceLeft() {
     currentPiece.x--;
-    if (!isValidPosition(currentPiece))
+    if (!isValidPosition(currentPiece)) {
         currentPiece.x++; // undo move
+    } else {resetHangTime();}
     std::cout << "Move Piece Left\n";
 }
 
 /*** @brief Shifts current piece to the right */
 void movePieceRight() {
     currentPiece.x++;
-    if (!isValidPosition(currentPiece))
+    if (!isValidPosition(currentPiece)) {
         currentPiece.x--; // undo move
+    } else {resetHangTime();}
     std::cout << "Move Piece Right\n";
 }
 
@@ -507,9 +539,14 @@ bool movePieceDown() {
     currentPiece.y--;
     if (!isValidPosition(currentPiece)) {
         currentPiece.y++; // undo move
-        return false;     // can't move down
+        if (!inHangTime) {
+            inHangTime = true;
+            lockStartTime = getTime(); 
+        }
+        return false; // Hit bottom
     }
-    return true; // moved successfully
+    inHangTime = false; 
+    return true; 
 }
 
 /*** @brief Teleports active piece to the earliest valid Y position */
@@ -517,6 +554,7 @@ void hardDrop() {
     int pieceHeight = currentPiece.y;
     while(movePieceDown());
     updateScore(3, pieceHeight);
+    inHangTime = false;
     lockPiece();
     spawnPiece();
     std::cout << "Hard drop\n";
@@ -527,6 +565,7 @@ void rotatePieceRight() {
     int target = (currentPiece.rotation + 1) % 4;
     if (attemptRotation(currentPiece, target)) {
         std::cout << "Rotate Piece Right (with kick if needed)\n";
+        resetHangTime();
     } else {
         std::cout << "Rotate Piece Right failed\n";
     }
@@ -537,6 +576,7 @@ void rotatePieceLeft() {
     int target = (currentPiece.rotation - 1 + 4) % 4;
     if (attemptRotation(currentPiece, target)) {
         std::cout << "Rotate Piece Left (with kick if needed)\n";
+        resetHangTime();
     } else {
         std::cout << "Rotate Piece Left failed\n";
     }
@@ -838,15 +878,13 @@ void init() {
  *   @param value glut timer function standard, do not remove
 */
 void gameTick(int value) {
-    if (!gameOver) {
-        if(!movePieceDown()){
-            lockPiece();
-            spawnPiece();
-        }
+    if (!gameOver && !paused) {
+        movePieceDown();
         glutPostRedisplay();
         glutTimerFunc(fallSpeed, gameTick, 0);
     }
 }
+
 
 /*** @brief Allows for smooth piece movements 
  *   @param value glut timer function standard, do not remove
@@ -854,7 +892,14 @@ void gameTick(int value) {
 void inputTick(int value) {
     float currentTime = getTime();
 
-    if (!gameOver) {
+    if (!gameOver && !paused) {
+        if (inHangTime) {
+            if (currentTime - lockStartTime > LOCK_DELAY) {
+                lockPiece();
+                spawnPiece();
+                inHangTime = false;
+            }
+        }
         
         if (keyDownHeld && currentTime >= nextMoveTime) {  // Handle Down Hold
             movePieceDown();
