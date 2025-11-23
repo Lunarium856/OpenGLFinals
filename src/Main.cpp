@@ -1,3 +1,4 @@
+#include <GL/glew.h>
 #include <GL/glut.h>
 #include <iostream>
 #include <cstdlib>
@@ -6,7 +7,7 @@
 #include <chrono> // removable
 #include <thread> // removable
 #include <vector>
-#include <deque> // added this for the next pieces queue
+#include <deque>
 #include <algorithm>
 #include <unistd.h>
 
@@ -16,6 +17,17 @@ const int WINDOW_X = 1200;
 const int WINDOW_Y = 900;
 const int ROWS = 25;
 const int COLS = 10;
+
+// Vertex Buffer Objects
+GLuint gridVBO;
+int gridVertexCount = 0;
+
+// Frontend stuff
+float bgr = 0.15f;
+float bgg = 0.15f;
+float bgb = 0.15f;
+float targetBGR = 0.15f;
+float targetBGB = 0.15f;
 
 // Game stats
 int level = 0;
@@ -161,6 +173,7 @@ void idToColor(int id, float &r, float &g, float &b)
         r = 0.6f;
         g = 0.6f;
         b = 0.6f;
+        break;
     default: // gray (empty)
         r = g = b = 0.2f;
         break;
@@ -169,11 +182,42 @@ void idToColor(int id, float &r, float &g, float &b)
 
 // =========== GAME GRID =========== //
 
+/*** @brief Initializes VBO for game grid */
+void initGridVBO() {
+    std::vector<float> vertices;
+
+    const int VISIBLE_ROWS = ROWS - 5; 
+    const float GRID_TOP_VISIBLE = GRID_BOTTOM + (VISIBLE_ROWS * CELL_SIZE); 
+
+    for (int c = 0; c <= COLS; c++) { // Vertical Lines
+        float x = GRID_LEFT + (c * CELL_SIZE);
+        vertices.push_back(x);
+        vertices.push_back(GRID_BOTTOM);
+        vertices.push_back(x);
+        vertices.push_back(GRID_TOP_VISIBLE);
+    }
+
+    for (int r = 0; r <= VISIBLE_ROWS; r++) { // Horizontal Lines
+        float y = GRID_BOTTOM + (r * CELL_SIZE);
+        vertices.push_back(GRID_LEFT);
+        vertices.push_back(y);
+        vertices.push_back(GRID_LEFT + GRID_WIDTH);
+        vertices.push_back(y);
+    }
+    gridVertexCount = vertices.size() / 2; // 2 coordinates per vert
+
+    // Upload to GPU
+    glGenBuffers(1, &gridVBO);
+    glBindBuffer(GL_ARRAY_BUFFER, gridVBO);
+    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0); // Unbind
+}
+
 /*** @brief Draws the game grid */
 void drawGrid()
 {
     // Grid BG
-    glColor3f(0.1961, 0.1961, 0.1961);
+    glColor3f(0.1961f, 0.1961f, 0.1961f);
     glBegin(GL_QUADS);
     glVertex2f(GRID_LEFT, GRID_BOTTOM);
     glVertex2f(GRID_LEFT, -GRID_BOTTOM);
@@ -181,29 +225,15 @@ void drawGrid()
     glVertex2f(-GRID_LEFT, GRID_BOTTOM);
     glEnd();
 
-    glLineWidth(1.0f); // ADD THIS LINE - Reset line width for grid
-    glColor3f(0, 0, 0);
-    glBegin(GL_LINES);
-
-    const int VISIBLE_ROWS = ROWS - 5;                                       // allowance at top for spawning pieces
-    const float GRID_TOP_VISIBLE = GRID_BOTTOM + (VISIBLE_ROWS * CELL_SIZE); // top of visible grid
-
-    for (int c = 0; c <= COLS; c++)
-    { // Vertical lines
-        // new calculated constants
-        float x = GRID_LEFT + (c * CELL_SIZE);
-        glVertex2f(x, GRID_BOTTOM);
-        glVertex2f(x, GRID_TOP_VISIBLE); // draw to top of grid
-    }
-
-    for (int r = 0; r <= VISIBLE_ROWS; r++)
-    { // Horizontal Lines
-        // new calculated constants
-        float y = GRID_BOTTOM + (r * CELL_SIZE);
-        glVertex2f(GRID_LEFT, y);
-        glVertex2f(GRID_LEFT + GRID_WIDTH, y); // draw to right of grid
-    }
-    glEnd();
+    // Grid lines
+    glLineWidth(1.0f);
+    glColor3f(0.0f, 0.0f, 0.0f);
+    glBindBuffer(GL_ARRAY_BUFFER, gridVBO);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glVertexPointer(2, GL_FLOAT, 0, 0);
+    glDrawArrays(GL_LINES, 0, gridVertexCount);
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
 /*** @brief Creates the coordinates system as cells for the pieces */
@@ -212,7 +242,7 @@ void drawCells()
     float cellW = GRID_WIDTH / COLS;
     float cellH = GRID_HEIGHT / ROWS;
 
-    const int VISIBLE_ROWS = ROWS - 5;
+    const int VISIBLE_ROWS = ROWS - 2;
     // allowance at top for spawning pieces
     for (int r = 0; r < VISIBLE_ROWS; r++)
     {
@@ -223,7 +253,11 @@ void drawCells()
                 continue;
 
             float cr, cg, cb;
-            idToColor(id, cr, cg, cb);
+            if (gameOver) {
+                idToColor(8, cr, cg, cb);
+            } else {
+                idToColor(id, cr, cg, cb);
+            }
             glColor3f(0.2510, 0.2510, 0.2510);
             // compute bottom-left
             float x = GRID_LEFT + c * cellW;
@@ -327,8 +361,24 @@ bool attemptRotation(TetrisPiece &piece, int targetRotation)
     return false;
 }
 
+/*** @brief Smoothly fades background color back to the target level color */
+void flashBG(int value){
+    if (bgr > targetBGR) bgr -= 0.01f; 
+    if (bgb > targetBGB) bgb -= 0.01f;
+
+    if (bgr < targetBGR) bgr = targetBGR;
+    if (bgb < targetBGB) bgb = targetBGB;
+
+    glClearColor(bgr, bgg, bgb, 1.0f);
+    glutPostRedisplay();
+
+    if (bgr > targetBGR || bgb > targetBGB) {
+        glutTimerFunc(32, flashBG, 0);
+    }
+}
+
 /*** @brief Handles Level ups & associated game aspects */
-void updateLevel()
+void updateLevel() 
 {
     if (linesCleared >= baseLinesCleared + (level * clearedIncrement))
     {
@@ -336,8 +386,17 @@ void updateLevel()
         if (fallSpeed > fallSpeedLimit)
             fallSpeed -= 150;
         level++;
-        glClearColor(0.15f + (level * 0.015), 0.15f, 0.15f + level * 0.025, 1.0f);
-        std::cout << "Fall Speed: " << fallSpeed << "\n";
+        targetBGR = 0.15f + (level * 0.02f); 
+        targetBGB = 0.15f + (level * 0.02f);
+        
+        bgr = targetBGR + 0.1f;
+        bgb = targetBGB + 0.1f;
+
+        glClearColor(bgr, bgg, bgb, 1.0f);
+        glutPostRedisplay();
+
+        glutTimerFunc(32, flashBG, 0);
+        std::cout << "Level Up! Speed: " << fallSpeed << "\n";
     }
 }
 
@@ -495,6 +554,16 @@ void spawnPiece()
     if (!isValidPosition(currentPiece))
     {
         gameOver = true;
+
+        bgr = 1.0f;
+        bgg = 0.0f;
+        bgb = 0.0f;
+        targetBGR = 0.0f;
+        targetBGB = 0.0f;
+
+        glClearColor(bgr, bgg, bgb, 1.0f);
+        glutTimerFunc(16, flashBG, 0);
+
         std::cout << "GAME OVER!\n";
     }
 }
@@ -721,12 +790,35 @@ void holdPiece()
 
 // =========== GAME UI =========== //
 
+/*** @brief Helper func to draw text that's centered horizontally
+ *   @param text String to draw
+ *   @param y draw at y coordinate
+ *   @param font glut font
+ *   @param r,g,b colour value
+ */
+void drawCenteredText(std::string text, float y, void* font, float r, float g, float b) {
+    int textWidth = glutBitmapLength(font, (const unsigned char*)text.c_str());
+    int windowWidth = glutGet(GLUT_WINDOW_WIDTH);
+    int windowHeight = glutGet(GLUT_WINDOW_HEIGHT);
+    float aspect = (float)windowWidth / windowHeight;
+
+    float worldWidthTotal;
+    if (windowWidth >= windowHeight) {
+        worldWidthTotal = 2.0f * aspect;
+    } else {
+        worldWidthTotal = 2.0f;
+    }
+    float textWidthWorld = ((float)textWidth / windowWidth) * worldWidthTotal;
+
+    glColor3f(r, g, b);
+    glRasterPos2f(-textWidthWorld / 2.0f, y); // Start at negative half-width to center on 0
+    for (char c : text) glutBitmapCharacter(font, c);
+}
+
 /*** @brief Helper func that draws a piece centered within a specific bounding box
  *   @param pieceType ID of piece to draw
- *   @param boxLeft X of box's left edge
- *   @param boxBottom Y of box's bottom edge
- *   @param w box width
- *   @param h box height
+ *   @param boxLeft,boxBottom box edge in coordinate
+ *   @param w,h box dimension
  */
 void drawPieceInBox(int pieceType, float boxLeft, float boxBottom, float w, float h)
 {
@@ -886,27 +978,10 @@ void drawPauseMenu()
     glEnd();
 
     // Text
-    std::string pauseTitle = "PAUSED";
-    std::string instruction1 = "Press ESC to Resume";
-    std::string instruction2 = "Press R to Restart";
-    std::string instruction3 = "Press Q to Quit";
-
-    glColor3f(1, 1, 1);
-    glRasterPos2f(-0.15f, 0.15f);
-    for (char c : pauseTitle)
-        glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
-
-    glRasterPos2f(-0.25f, 0.0f);
-    for (char c : instruction1)
-        glutBitmapCharacter(GLUT_BITMAP_HELVETICA_12, c);
-
-    glRasterPos2f(-0.25f, -0.1f);
-    for (char c : instruction2)
-        glutBitmapCharacter(GLUT_BITMAP_HELVETICA_12, c);
-
-    glRasterPos2f(-0.25f, -0.2f);
-    for (char c : instruction3)
-        glutBitmapCharacter(GLUT_BITMAP_HELVETICA_12, c);
+    drawCenteredText("PAUSED", 0.15f, GLUT_BITMAP_HELVETICA_18, 1, 1, 1);
+    drawCenteredText("Press ESC to Resume", 0.0f, GLUT_BITMAP_HELVETICA_12, 1, 1, 1);
+    drawCenteredText("Press R to Restart", -0.1f, GLUT_BITMAP_HELVETICA_12, 1, 1, 1);
+    drawCenteredText("Press Q to Quit", -0.2f, GLUT_BITMAP_HELVETICA_12, 1, 1, 1);
 }
 
 void display()
@@ -914,7 +989,12 @@ void display()
     glClear(GL_COLOR_BUFFER_BIT);
     if (gameOver)
     {
+        drawGrid();
+        drawCells();
+
         // darker semi-transparent overlay
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glColor4f(0.0, 0.0, 0.0, 0.8);
         glBegin(GL_QUADS);
         glVertex2f(-2, -2);
@@ -922,18 +1002,18 @@ void display()
         glVertex2f(2, 2);
         glVertex2f(-2, 2);
         glEnd();
+        glDisable(GL_BLEND);
 
-        std::string text = "GAME OVER!";
-        glColor3f(1, 0, 0);
-        glRasterPos2f(-0.3f, 0);
-        for (char c : text)
-            glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
+        drawCenteredText("GAME OVER!", 0.2f, GLUT_BITMAP_HELVETICA_18, 1, 0, 0); // Red Color
 
         std::string scoreText = "Final Score: " + std::to_string(score);
-        glColor3f(1, 1, 1);
-        glRasterPos2f(-0.35f, -0.1f);
-        for (char c : scoreText)
-            glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, c);
+        std::string levelText = "Final Level: " + std::to_string(level);
+        std::string linesText = "Lines Cleared: " + std::to_string(totalLinesCleared);
+
+        drawCenteredText(scoreText, 0.1f, GLUT_BITMAP_HELVETICA_18, 1, 1, 1);
+        drawCenteredText(levelText, 0.0f, GLUT_BITMAP_HELVETICA_18, 1, 1, 1);
+        drawCenteredText(linesText, -0.1f, GLUT_BITMAP_HELVETICA_18, 1, 1, 1);
+        drawCenteredText("Press R to Restart", -0.25f, GLUT_BITMAP_HELVETICA_12, 1, 1, 1);
     }
     else if (paused)
     {
@@ -960,6 +1040,9 @@ void display()
 
 // =========== INPUT DETECTION =========== //
 
+void gameTick(int value);
+void inputTick(int value);
+
 float getTime()
 { // Helper function to get the current time. Used for smooth lateral piece movement
     return glutGet(GLUT_ELAPSED_TIME) / 1000.0f;
@@ -968,10 +1051,10 @@ float getTime()
 /*** @brief Handles keyboard inputs for normal keys. Inputs are based off of Tetr.io default settings. */
 void normalKeys(unsigned char key, int x, int y)
 {
-    if (gameOver)
-        return;
     if (paused && key != 27 && key != 'r' && key != 'R' && key != 'q' && key != 'Q')
         return; // Block all inputs except pause controls when paused
+    if (gameOver && key != 'r' && key != 'R' && key != 'q' && key != 'Q')
+        return; // Only allow restart key during game over
     switch (key)
     {
     case 'z': // ROTATE PIECE LEFT
@@ -997,7 +1080,12 @@ void normalKeys(unsigned char key, int x, int y)
     case 'R':
         if (paused || gameOver)
         {
+            bool gameEnded = gameOver;
             restartGame();
+            if (gameEnded) {
+                glutTimerFunc(fallSpeed, gameTick, 0);
+                glutTimerFunc(16, inputTick, 0);      
+            }
             glutPostRedisplay();
         }
         break;
@@ -1108,9 +1196,10 @@ void init()
 {
     glClearColor(0.15f, 0.15f, 0.15f, 1.0f); // dark background
     srand(time(NULL));
+    initGridVBO();
 
     for (int i = 0; i < 3; i++)
-    { // added this to fill the queue with 3 initial pieces
+    { // fill the queue with 3 initial pieces
         TetrisPiece p;
         p.type = getNextPieceTypeFromBag();
         p.rotation = 0;
@@ -1118,7 +1207,6 @@ void init()
         p.y = 0;
         nextPieces.push_back(p);
     }
-    // nextPiece.type = rand()%7 + 1;
     spawnPiece(); // This moves one from queue to board, adds a 4th to back
 }
 
@@ -1197,6 +1285,12 @@ void restartGame()
     hangTimeResets = 0;
     swapsAvailable = SWAPS_PER_TURN;
 
+    bgr = 0.15f;
+    bgg = 0.15f;
+    bgb = 0.15f;
+    targetBGR = 0.15f;
+    targetBGB = 0.15f;
+
     // Clear board
     for (int r = 0; r < ROWS; r++)
         for (int c = 0; c < COLS; c++)
@@ -1221,7 +1315,7 @@ void restartGame()
     spawnPiece();
 
     // Reset background color
-    glClearColor(0.15f, 0.15f, 0.15f, 1.0f);
+    glClearColor(bgr, bgg, bgb, 1.0f);
 
     std::cout << "Game Restarted!\n";
 }
@@ -1233,6 +1327,12 @@ int main(int argc, char **argv)
     glutInitWindowSize(WINDOW_X, WINDOW_Y);
     glutInitWindowPosition((glutGet(GLUT_SCREEN_WIDTH) - WINDOW_X) / 2, 80);
     glutCreateWindow("ByteBlocks");
+
+    GLenum err = glewInit();
+    if (GLEW_OK != err) {
+        std::cerr << "GLEW Error: " << glewGetErrorString(err) << std::endl;
+        return 1;
+    }
 
     init();
     glutDisplayFunc(display);
