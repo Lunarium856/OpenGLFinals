@@ -363,7 +363,7 @@ void initBGPieces() {
         piece.type = (std::rand() % 7) + 1;
 
         // Position: Distribute the pieces in a volume
-        piece.x = 10.0f * (static_cast<float>(std::rand()) / RAND_MAX - 0.5f); // Between -5.0 and 5.0
+        piece.x = 10.0f * (static_cast<float>(std::rand()) / RAND_MAX - 0.3f); // Between -3.0 and 3.0
         piece.y = 10.0f * (static_cast<float>(std::rand()) / RAND_MAX - 0.5f); // Between -5.0 and 5.0
         piece.z = 15.0f * (static_cast<float>(std::rand()) / RAND_MAX - 0.5f) + Z_RESET_POSITION; 
 
@@ -393,7 +393,7 @@ void initBGPieces() {
             r_val = static_cast<float>(std::rand()) / RAND_MAX - 0.5f;
         } while (std::abs(r_val) < 0.4f); // Exclude [-0.4f, 0.4f] (80% dead zone around 0)
         piece.ySpeed = 0.002f * r_val;
-        piece.zSpeed = 0.05f + 0.05f * (static_cast<float>(std::rand()) / RAND_MAX); // Slow float towards camera
+        piece.zSpeed = 0.025f + 0.025f * (static_cast<float>(std::rand()) / RAND_MAX); // Slow float towards camera
 
         g_tetrisPieces.push_back(piece);
     }
@@ -758,7 +758,7 @@ void flashBG(int value){
     glutPostRedisplay();
 
     if (bgr > targetBGR || bgb > targetBGB) {
-        glutTimerFunc(32, flashBG, 0);
+        glutTimerFunc(50, flashBG, 0);
     }
 }
 
@@ -768,7 +768,7 @@ void updateLevel()
     if (linesCleared >= baseLinesCleared + (level * clearedIncrement))
     {
         linesCleared -= (baseLinesCleared + (level * clearedIncrement));
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 5; i++) { // Max time subtraction per level: 125ms
             if (fallSpeed > fallSpeedLimit)
                 fallSpeed -= 25;
         }
@@ -783,7 +783,7 @@ void updateLevel()
         glClearColor(bgr, bgg, bgb, 1.0f);
         glutPostRedisplay();
 
-        glutTimerFunc(32, flashBG, 0);
+        glutTimerFunc(30, flashBG, 0);
         std::cout << "Level Up! Speed: " << fallSpeed << "\n";
     }
 }
@@ -815,10 +815,8 @@ void updateScore(int eventType, int pieceHeight = 0)
 }
 
 // NOTE: CREATE SETTING TO ENABLE / DISABLE. THIS SETTING MAY CAUSE PERFORMANCE HITCHES.
-void flashLine(int r)
-{
-    for (int i = 0; i < 3; i++)
-    {
+void flashLine(int r) {
+    for (int i = 0; i < 3; i++) {
         for (int c = 0; c < COLS; c++)
             board[r][c] = 8; // flash red
         glutPostRedisplay();
@@ -826,6 +824,7 @@ void flashLine(int r)
             board[r][c] = 0;
         glutPostRedisplay();
     }
+    glutTimerFunc(50, flashLine, r);
 }
 
 /*** @brief Checks for full lines & clears them */
@@ -944,7 +943,7 @@ void spawnPiece() {
         targetBGB = 0.0f;
 
         glClearColor(bgr, bgg, bgb, 1.0f);
-        glutTimerFunc(16, flashBG, 0);
+        glutTimerFunc(300, flashBG, 0);
 
         std::cout << "GAME OVER!\n";
     }
