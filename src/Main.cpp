@@ -180,7 +180,7 @@ enum TetrisPieceTypeBG { // FOR 3D BG ONLY
 
 // Forward declarations
 void restartGame();
-void spawnPiece();
+void spawnPiece(int value = 0);
 void gameTick(int value);
 void inputTick(int value);
 
@@ -475,7 +475,7 @@ void drawBGPiece(const TetrisPieceStateBG& piece) {
 
     float alpha = 1.0f;
     const float FADE_START_Z = 0.0f;
-    const float FADE_END_Z = 8.0f;   // 3D Cam is at 0.5f
+    const float FADE_END_Z = 8.0f;
 
     if (piece.z > FADE_START_Z) {
         float fade_factor = (piece.z - FADE_START_Z) / (FADE_END_Z - FADE_START_Z);
@@ -488,28 +488,77 @@ void drawBGPiece(const TetrisPieceStateBG& piece) {
     glEnableClientState(GL_VERTEX_ARRAY);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, cubeIBO);
 
+    // --- OPTIMIZATION START ---
     for (int i = 0; i < 4; ++i) {
-        glPushMatrix(); 
+        // Get Grid Coordinates of current block
+        int cx = SHAPES[piece.type - 1][0][i][0]; 
+        int cy = SHAPES[piece.type - 1][0][i][1];
 
-        float offsetX = SHAPES[piece.type - 1][0][i][0] - 1.5f;
-        float offsetY = SHAPES[piece.type - 1][0][i][1] - 1.5f;
+        // Check for neighbors within the same piece
+        bool hasRight = false;  // (x + 1)
+        bool hasLeft = false;   // (x - 1)
+        bool hasTop = false;    // (y + 1)
+        bool hasBottom = false; // (y - 1)
+
+        for (int j = 0; j < 4; ++j) {
+            if (i == j) continue; // Don't check self
+            int nx = SHAPES[piece.type - 1][0][j][0];
+            int ny = SHAPES[piece.type - 1][0][j][1];
+
+            if (nx == cx + 1 && ny == cy) hasRight = true;
+            if (nx == cx - 1 && ny == cy) hasLeft = true;
+            if (nx == cx && ny == cy + 1) hasTop = true;
+            if (nx == cx && ny == cy - 1) hasBottom = true;
+        }
+
+        glPushMatrix(); 
+        float offsetX = cx - 1.5f;
+        float offsetY = cy - 1.5f;
         
         glTranslatef(offsetX, offsetY, 0.0f);
         glScalef(SUB_CUBE_SIZE * 2, SUB_CUBE_SIZE * 2, SUB_CUBE_SIZE * 2);
         
-        // Piece Lighting
+        void* faceOffsets[6] = { // Front, Back, Top, Bottom, Right, Left
+            (void*)(0 * 4),  // Front
+            (void*)(1 * 4),  // Back
+            (void*)(2 * 4),  // Top
+            (void*)(3 * 4),  // Bottom
+            (void*)(4 * 4),  // Right
+            (void*)(5 * 4)   // Left
+        };
+
+        bool drawFace[6] = { // Faces to draw
+            true,            // Front  (Always draw)
+            true,            // Back   (Always draw)
+            !hasTop,         // Top    (Draw if no neighbor above)
+            !hasBottom,      // Bottom (Draw if no neighbor below)
+            !hasRight,       // Right  (Draw if no neighbor right)
+            !hasLeft         // Left   (Draw if no neighbor left)
+        };
+
+        // Faces w/ Lighting
         glEnable(GL_LIGHTING); 
         GLfloat mat_emission[] = { r, g, b, alpha }; 
         glMaterialfv(GL_FRONT, GL_EMISSION, mat_emission);
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-        glDrawElements(GL_QUADS, cubeIndexCount, GL_UNSIGNED_BYTE, 0);
-        glDisable(GL_LIGHTING); // So Wireframe doesnt get lit up
+        
+        for(int f=0; f<6; f++) {
+            if(drawFace[f]) {
+                glDrawElements(GL_QUADS, 4, GL_UNSIGNED_BYTE, faceOffsets[f]);
+            }
+        }
 
-        // Wireframe lines (No lighting)
+        // Wireframe Lines
+        glDisable(GL_LIGHTING);
         glDisable(GL_DEPTH_TEST);
         glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
         glColor4f(bgr, bgg, bgb, alpha);
-        glDrawElements(GL_QUADS, cubeIndexCount, GL_UNSIGNED_BYTE, 0);
+        
+        for(int f=0; f<6; f++) {
+            if(drawFace[f]) {
+                glDrawElements(GL_QUADS, 4, GL_UNSIGNED_BYTE, faceOffsets[f]);
+            }
+        }
         glEnable(GL_DEPTH_TEST);
 
         glPopMatrix(); 
@@ -938,8 +987,10 @@ int getNextPieceTypeFromBag() {
     return pieceId;
 }
 
-/*** @brief Creates a new piece based on given type */
-void spawnPiece() {
+/*** @brief Creates a new piece based on given type 
+ *   @param value = for use when calling this function with delay via glutTimerFunc
+*/
+void spawnPiece(int value) {
     if (!nextPieces.empty()) { // take the next piece from the front of the queue
         currentPiece = nextPieces.front();
         nextPieces.pop_front();
@@ -1033,7 +1084,7 @@ void hangTime(int value) {
         hangChecks--;
     } else {
         lockPiece();
-        spawnPiece();
+        glutTimerFunc(5, spawnPiece, 0);
     }
 }
 
@@ -1095,7 +1146,7 @@ void hardDrop() {
     updateScore(3, pieceHeight);
     inHangTime = false;
     lockPiece();
-    spawnPiece();
+    glutTimerFunc(5, spawnPiece, 0);
     std::cout << "Hard drop\n";
 }
 
@@ -1138,7 +1189,7 @@ void holdPiece() {
     int temp;
     if (heldPiece.type == 0) { // No held piece yet
         heldPiece.type = currentPiece.type;
-        spawnPiece();
+        glutTimerFunc(5, spawnPiece, 0);
     } else {
         temp = heldPiece.type;
         heldPiece.type = currentPiece.type;
@@ -1412,7 +1463,7 @@ void specialKeys(int key, int x, int y) {
     case GLUT_KEY_DOWN: // Soft Drop
         if (!movePieceDown()) {
             lockPiece();
-            spawnPiece();
+            glutTimerFunc(5, spawnPiece, 0);
         } else {
             if (!keyDownHeld) {
                 updateScore(2);
@@ -1487,7 +1538,7 @@ void init() {
         p.y = 0;
         nextPieces.push_back(p);
     }
-    spawnPiece(); // This moves one from queue to board, adds a 4th to back
+    glutTimerFunc(5, spawnPiece, 0); // This moves one from queue to board, adds a 4th to back
 }
 
 /*** @brief Main game tick callback
@@ -1513,7 +1564,7 @@ void inputTick(int value) {
             if (inHangTime) {
                 if (currentTime - lockStartTime > LOCK_DELAY) {
                     lockPiece();
-                    spawnPiece();
+                    glutTimerFunc(5, spawnPiece, 0);
                     inHangTime = false;
                 }
             }
@@ -1583,7 +1634,7 @@ void restartGame() {
         nextPieces.push_back(p);
     }
 
-    spawnPiece();
+    glutTimerFunc(5, spawnPiece, 0);
     glClearColor(bgr, bgg, bgb, 1.0f);
 
     std::cout << "Game Restarted!\n";
