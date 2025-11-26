@@ -37,7 +37,7 @@ float dimmerAlpha = 0.25f;
 float heldBoxR = 0.0f;
 float heldTextGB = 1.0f;
 
-const float GLOW_FLASH_AMOUNT = 0.4f;       // Brightness increase on line clear
+const float GLOW_FLASH_AMOUNT = 0.6f;       // Brightness increase on line clear
 float currentGlowR = baseGridGlowR;         // Dynamic Red channel
 float currentGlowG = baseGridGlowG;         // Dynamic Green channel
 float currentGlowB = baseGridGlowB;         // Dynamic Blue channel
@@ -279,32 +279,49 @@ void smoothColour(int type) {
                     glutTimerFunc(24, smoothColour, type);
                 }
             }
-        case 2: // Grid Border fade
-            bool isFading = false;
-            float fadeRate = 0.02f;
+    }
+}
 
-            // Only fade if the current value is higher than the normal value
-            if (currentGlowR > baseGridGlowR) {
-                currentGlowR -= fadeRate;
-                if (currentGlowR < baseGridGlowR) currentGlowR = baseGridGlowR;
-                isFading = true;
-            }
-            if (currentGlowG > baseGridGlowG) {
-                currentGlowG -= fadeRate;
-                if (currentGlowG < baseGridGlowG) currentGlowG = baseGridGlowG;
-                isFading = true;
-            }
-            if (currentGlowB > baseGridGlowB) {
-                currentGlowB -= fadeRate;
-                if (currentGlowB < baseGridGlowB) currentGlowB = baseGridGlowB;
-                isFading = true;
-            }
+void flashGridBorder(int value) {
+    if (gameOver) { // Oscillates between red & black in game over screen
+        static bool fadingUp = true;
+        float pulseRate = 0.05f;
+        currentGlowG = 0.0f; 
+        currentGlowB = 0.0f;
+        
+        if (fadingUp) {
+            currentGlowR += pulseRate;
+            if (currentGlowR >= 1.0f) { currentGlowR = 1.0f; fadingUp = false; }
+        } else {
+            currentGlowR -= pulseRate;
+            if (currentGlowR <= 0.0f) { currentGlowR = 0.0f; fadingUp = true; }
+        }
+        glutPostRedisplay();
+        glutTimerFunc(32, flashGridBorder, 0); 
+        return;
+    }
 
-            if (isFading) {
-                glutPostRedisplay();
-                glutTimerFunc(50, smoothColour, type);
-            }
-            break;
+    float fadeRate = 0.1f;
+    bool isAnimating = false;
+
+    // Helper Lambda to move 'current' towards 'target'
+    auto smoothStep = [&](float &current, float target) {
+        float diff = target - current;
+        if (std::abs(diff) < fadeRate) {
+            current = target; // Snap to target if close enough
+        } else {
+            current += (diff > 0) ? fadeRate : -fadeRate; // Move up or down
+            isAnimating = true;
+        }
+    };
+
+    smoothStep(currentGlowR, baseGridGlowR);
+    smoothStep(currentGlowG, baseGridGlowG);
+    smoothStep(currentGlowB, baseGridGlowB);
+
+    if (isAnimating) {
+        glutPostRedisplay();
+        glutTimerFunc(16, flashGridBorder, 0);\
     }
 }
 
@@ -724,12 +741,6 @@ void drawGrid() {
     GLfloat borderGlow[] = { currentGlowR, currentGlowG, currentGlowB, 1.0f };
     glMaterialfv(GL_FRONT, GL_EMISSION, borderGlow);
     glBegin(GL_QUADS);
-    if (gameOver) {
-        currentGlowR = 1.0f;
-        currentGlowG = 0.0f;
-        currentGlowB = 0.0f;
-        glutPostRedisplay();
-    }
     glNormal3f(0.0f, 0.0f, 1.0f); 
     glVertex2f(GRID_LEFT-0.01f, GRID_BOTTOM-0.01f);
     glVertex2f(GRID_LEFT-0.01f, -GRID_BOTTOM+0.01f);
@@ -929,10 +940,10 @@ void checkFullLines() {
         }
         if (fullLine) {
             // Grid flash
-            currentGlowR = std::min(1.0f, currentGlowR + GLOW_FLASH_AMOUNT);
-            currentGlowG = std::min(1.0f, currentGlowG + GLOW_FLASH_AMOUNT);
-            currentGlowB = std::min(1.0f, currentGlowB + GLOW_FLASH_AMOUNT);
-            glutTimerFunc(16, smoothColour, 2);
+            currentGlowR = 1.0f;
+            currentGlowG = 1.0f;
+            currentGlowB = 1.0f;
+            glutTimerFunc(360, flashGridBorder, 0);
 
             for (int row = r; row < ROWS - 1; row++) {
                 for (int col = 0; col < COLS; col++)
@@ -997,9 +1008,12 @@ void spawnPiece(int value) {
     } else {
         currentPiece.type = getNextPieceTypeFromBag(); // fallback safety if queue is somehow empty
     }
+    idToColor(currentPiece.type, baseGridGlowR, baseGridGlowG, baseGridGlowB);
+    flashGridBorder(0);
+    
     hangTimeResets = 0;
     inHangTime = false;
-
+    
     TetrisPiece newNext; // generating a new piece and push to back queue
     newNext.type = getNextPieceTypeFromBag();
     newNext.rotation = 0;
@@ -1013,6 +1027,7 @@ void spawnPiece(int value) {
 
     if (!isValidPosition(currentPiece)) {
         gameOver = true;
+        flashGridBorder(0);
 
         bgr = 1.0f;
         bgg = 0.0f;
@@ -1198,6 +1213,10 @@ void holdPiece() {
         currentPiece.y = ROWS - SPAWN_HEIGHT;
         currentPiece.rotation = 0;
     }
+
+    idToColor(currentPiece.type, baseGridGlowR, baseGridGlowG, baseGridGlowB);
+    flashGridBorder(0);
+
     swapsAvailable--;
     std::cout << "\n\nHeld Piece: " << heldPiece.type << "\n"; // Debug message - tino
 }
