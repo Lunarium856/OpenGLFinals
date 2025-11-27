@@ -41,6 +41,7 @@ const float GLOW_FLASH_AMOUNT = 0.6f;       // Brightness increase on line clear
 float currentGlowR = baseGridGlowR;         // Dynamic Red channel
 float currentGlowG = baseGridGlowG;         // Dynamic Green channel
 float currentGlowB = baseGridGlowB;         // Dynamic Blue channel
+float currentDimmerA = dimmerAlpha;
 
 const float PI = 3.1415926f;   
 const float SUB_CUBE_SIZE = 0.5f;           // Cube size for 3D BG pieces
@@ -285,7 +286,7 @@ void smoothColour(int type) {
 void flashGridBorder(int value) {
     if (gameOver) { // Oscillates between red & black in game over screen
         static bool fadingUp = true;
-        float pulseRate = 0.05f;
+        float pulseRate = 0.0075f;
         currentGlowG = 0.0f; 
         currentGlowB = 0.0f;
         
@@ -319,9 +320,13 @@ void flashGridBorder(int value) {
     smoothStep(currentGlowG, baseGridGlowG);
     smoothStep(currentGlowB, baseGridGlowB);
 
+    if (currentDimmerA < dimmerAlpha && (isAnimating || !isAnimating)) {
+        currentDimmerA += 0.01;
+    }
+    
     if (isAnimating) {
         glutPostRedisplay();
-        glutTimerFunc(16, flashGridBorder, 0);\
+        glutTimerFunc(16, flashGridBorder, 0);
     }
 }
 
@@ -916,11 +921,8 @@ void updateScore(int eventType, int pieceHeight = 0) {
         break;
     case 2: // Soft drop
         score++;
-        std::cout << "Soft drop\n";          // Debug message - tino
         break;
-    case 3:                                  // Hard drop
-        std::cout << pieceHeight << "\n";    // Debug message - tino
-        std::cout << currentPiece.y << "\n"; // Debug message - tino
+    case 3: // Hard drop
         score += (pieceHeight - currentPiece.y) * 2;
         break;
     default: // Auto falling
@@ -943,7 +945,8 @@ void checkFullLines() {
             currentGlowR = 1.0f;
             currentGlowG = 1.0f;
             currentGlowB = 1.0f;
-            glutTimerFunc(360, flashGridBorder, 0);
+            currentDimmerA = 0.0f;
+            glutTimerFunc(500, flashGridBorder, 0);
 
             for (int row = r; row < ROWS - 1; row++) {
                 for (int col = 0; col < COLS; col++)
@@ -1392,7 +1395,7 @@ void display() {
         // BG dimmer
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glColor4f(0.0f, 0.0f, 0.0f, 0.25f);
+        glColor4f(0.0f, 0.0f, 0.0f, currentDimmerA);
         glBegin(GL_QUADS);
         glVertex2f(-2.0f, -2.0f);
         glVertex2f(2.0f, -2.0f);
