@@ -1740,10 +1740,8 @@ void normalKeys(unsigned char key, int x, int y) {
                 bool gameEnded = gameOver;
                 restartGame();
                 if (gameEnded) {
-                    // Re-start loops if they stopped (gameTick stops on gameOver)
                     glutTimerFunc(fallSpeed, gameTick, 0);
-                    // BG Update runs always unless gameOver returned true
-                    if(gameOver) glutTimerFunc(BG_TICKSPEED, updateBGScene, 0);
+                    glutTimerFunc(BG_TICKSPEED, updateBGScene, 0);
                 }
                 glutPostRedisplay();
             }
@@ -1958,6 +1956,7 @@ void restartGame() {
     inHangTime = false;
     hangTimeResets = 0;
     swapsAvailable = SWAPS_PER_TURN;
+    currentState = GAME_STATE;
 
     // Reset BG & Game Grid Border
     bgr = 0.15f;
