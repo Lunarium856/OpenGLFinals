@@ -678,6 +678,27 @@ void updateBGScene(int value) {
     if (!paused) {
         glutTimerFunc(8, smoothColour, 1); // Starts for fancy held piece box fading
         for (auto& piece : g_tetrisPieces) {
+            // Repulsion Cylinder, prevents pieces from drifting into the center of the screen
+            float distSq = piece.x * piece.x + piece.y * piece.y;
+            float repulsionRadius = 2.5f;
+
+            if (distSq < repulsionRadius * repulsionRadius) {
+                float dist = std::sqrt(distSq);
+                
+                // Avoid divide by zero if piece is exactly at (0,0)
+                if (dist < 0.01f) { 
+                    piece.xSpeed += 0.002f; // Arbitrary kick
+                } else {
+                    // Normalize vector away from center
+                    float dirX = piece.x / dist;
+                    float dirY = piece.y / dist;
+                    float pushStrength = 0.0015f * (1.0f - (dist / repulsionRadius));
+                    
+                    piece.xSpeed += dirX * pushStrength;
+                    piece.ySpeed += dirY * pushStrength;
+                }
+            }
+
             // Rotation updates
             piece.rotationAngleX += piece.rotationSpeedX;
             piece.rotationAngleY += piece.rotationSpeedY;
@@ -938,7 +959,21 @@ void updateTransition(int value) {
                 transitionProgress = 0.0f;
                 currentState = MENU_STATE;
                 paused = false;
-                gameOver = false;
+
+                bgr = 0.15f;
+                bgg = 0.15f;
+                bgb = 0.15f;
+                targetBGR = 0.15f;
+                targetBGB = 0.15f;
+                glClearColor(bgr, bgg, bgb, 1.0f);
+
+                // Restart 3D BG Loop
+                if (gameOver) {
+                    gameOver = false;
+                    glutTimerFunc(BG_TICKSPEED, updateBGScene, 0);
+                } else {
+                    gameOver = false;
+                }
             }
         }
 
