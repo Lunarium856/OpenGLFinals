@@ -34,10 +34,10 @@ GameState currentState = MENU_STATE;
 GLuint bgTexture;                  // Menu texture
 int selectedIndex = 0;
 const char* buttons[] = {"START GAME", "OPTIONS", "EXIT"};
+
 // Animation variables for Transition
-float menuBoxRotation = 0.0f;
-float gameEntranceOffset = -20.0f; // Start below screen
-bool isTransitioning = false;
+float transitionProgress = 0.0f; // 0.0 = Menu, 1.0 = Game
+bool isTransitioningToGame = true; // Direction of transition
 
 // Vertex Buffer Objects
 GLuint gridVBO;
@@ -449,6 +449,11 @@ void calcBGPieceColour(float phase, GLfloat* r, GLfloat* g, GLfloat* b) {
     *b = 0.5f * (1.0f + std::sin(phase + (4.0f * PI / 3.0f)));
 }
 
+/*** @brief Math helper for easing animations (SmoothStep) */
+float smoothStep(float t) {
+    return t * t * (3.0f - 2.0f * t);
+}
+
 // =========== 3D BACKGROUND =========== //
 
 /*** @brief Create VBO for a single cube in a 3D BG piece */
@@ -625,9 +630,7 @@ void drawBGPiece(const TetrisPieceStateBG& piece) {
 
 /*** @brief Uses glPerspective to draw the 3D BG elements */
 void draw3DBG() {
-    // If Game Over, don't draw 3D BG? The original code says if(gameOver) return;
-    // But for the menu, we want the BG.
-    if (gameOver) return; 
+    if (gameOver) {return;}
 
     glMatrixMode(GL_PROJECTION);
     glPushMatrix();
@@ -671,7 +674,7 @@ void draw3DBG() {
 
 /*** @brief Loop to animate the 3D BG */
 void updateBGScene(int value) {
-    if (gameOver) return;
+    if (gameOver) {return;}
 
     if (!paused) {
         glutTimerFunc(8, smoothColour, 1); // Starts for fancy held piece box fading
@@ -798,12 +801,21 @@ void drawMenuBox() {
     glEnd();
 }
 
-// Draws the Menu Buttons over the 3D scene (2D Overlay)
+/*** @brief Draws the Menu Buttons over the 3D scene (2D Overlay) */ 
 void drawMenuUI() {
-    float startY = -0.30f; // Adjusted for 2D coord system
+    float startY = -0.30f;
     float spacing = 0.22f;
     float timeVal = getTime();
     float pulse = (sin(timeVal*5.0f)+1.0f)*0.5f;
+
+    float uiT = std::min(1.0f, std::max(0.0f, transitionProgress)); 
+    float easeUI = smoothStep(uiT);
+
+    // Fade out and move down
+    float alpha = 1.0f - easeUI; 
+    float dropOffset = -0.5f * easeUI; // Drop down by 0.5 units
+
+    if (alpha <= 0.01f) return; // Don't draw if invisible
 
     // Use 2D Projection
     glMatrixMode(GL_PROJECTION);
@@ -815,6 +827,13 @@ void drawMenuUI() {
     glLoadIdentity();
     glDisable(GL_DEPTH_TEST);
 
+    // Apply the drop offset to the whole UI container
+    glTranslatef(0.0f, dropOffset, 0.0f);
+
+    // Enable Blending for the text/buttons fade
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
     for(int i=0; i<3; i++) {
         float btnY = startY - i*spacing;
         
@@ -822,7 +841,7 @@ void drawMenuUI() {
         float height = 0.15f;
         float scaleFactor = 1.0f;
 
-        if (i == selectedIndex) {
+        if (i == selectedIndex && alpha > 0.9f) { // Only pulse if fully visible
            scaleFactor = 1.0f + pulse * 0.05f;
         }
 
@@ -831,7 +850,7 @@ void drawMenuUI() {
         glScalef(scaleFactor, scaleFactor, 1.0f);
 
         // Button Background
-        glColor4f(0, 0, 0, 0.4f);
+        glColor4f(0, 0, 0, 0.4f * alpha); // Apply alpha
         glBegin(GL_QUADS);
         glVertex2f(-width/2, -height/2);
         glVertex2f(width/2, -height/2);
@@ -850,7 +869,7 @@ void drawMenuUI() {
             glowB = 1.0f;
         }
 
-        glColor3f(glowR, glowG, glowB);
+        glColor4f(glowR, glowG, glowB, alpha); // Apply alpha
         glLineWidth(3.0f);
         glBegin(GL_LINE_LOOP);
         glVertex2f(-width/2, -height/2);
@@ -870,11 +889,13 @@ void drawMenuUI() {
         float g = (i == selectedIndex) ? 1.0f : 0.8f;
         float b = (i == selectedIndex) ? 0.0f : 1.0f;
 
-        glColor3f(r,g,b);
+        glColor4f(r, g, b, alpha); // Apply alpha
         glRasterPos2f(textX, btnY - 0.01f);
         for (const char* c = buttons[i]; *c != '\0'; ++c) 
             glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, *c);
     }
+
+    glDisable(GL_BLEND);
 
     // Restore
     glEnable(GL_DEPTH_TEST);
@@ -884,25 +905,33 @@ void drawMenuUI() {
     glPopMatrix();
 }
 
-// Transition Logic
+/*** @brief Transition logic to handle element transitions between main menu & main game */
 void updateTransition(int value) {
     if (currentState == TRANSITION_STATE) {
-        // Rotate the box
-        if (menuBoxRotation < 90.0f) {
-            menuBoxRotation += 2.0f; 
-        } else {
-            menuBoxRotation = 90.0f;
-            // Start moving the grid in
-            if (gameEntranceOffset < 0.0f) {
-                gameEntranceOffset += 0.5f;
-            } else {
-                gameEntranceOffset = 0.0f;
+        float transitionSpeed = 0.025f;
+        float maxTransition = 3.0f;     // 0-1: MenuOut, 1-2: Gap, 2-3: GameIn
+
+        if (isTransitioningToGame) {
+            transitionProgress += transitionSpeed;
+            if (transitionProgress >= maxTransition) {
+                transitionProgress = maxTransition;
                 currentState = GAME_STATE;
-                restartGame(); // Actually start the logic
+                restartGame(); 
+            }
+        } else {
+            transitionProgress -= transitionSpeed;
+            if (transitionProgress <= 0.0f) {
+                transitionProgress = 0.0f;
+                currentState = MENU_STATE;
+                paused = false;
+                gameOver = false;
             }
         }
+
         glutPostRedisplay();
-        glutTimerFunc(16, updateTransition, 0);
+        if (currentState == TRANSITION_STATE) {
+            glutTimerFunc(16, updateTransition, 0);
+        }
     }
 }
 
@@ -1514,36 +1543,38 @@ void drawPauseMenu() {
     // Border
     glBegin(GL_QUADS);
     glColor3f(1.0f, 1.0f, 1.0f);
-    glVertex2f(-0.405f, -0.305f);
-    glVertex2f(0.405f, -0.305f);
-    glVertex2f(0.405f, 0.305f);
-    glVertex2f(-0.405f, 0.305f);
+    glVertex2f(-0.405f, -0.355f);
+    glVertex2f(0.405f, -0.355f);
+    glVertex2f(0.405f, 0.355f);
+    glVertex2f(-0.405f, 0.355f);
 
     // Pause menu box
     glColor3f(0.3f, 0.3f, 0.3f);
-    glVertex2f(-0.4f, -0.3f);
-    glVertex2f(0.4f, -0.3f);
-    glVertex2f(0.4f, 0.3f);
-    glVertex2f(-0.4f, 0.3f);
+    glVertex2f(-0.4f, -0.35f);
+    glVertex2f(0.4f, -0.35f);
+    glVertex2f(0.4f, 0.35f);
+    glVertex2f(-0.4f, 0.35f);
     glEnd();
 
     // Text
-    drawCenteredText("PAUSED", 0.15f, GLUT_BITMAP_HELVETICA_18, 1, 1, 1);
-    drawCenteredText("Press ESC to Resume", 0.0f, GLUT_BITMAP_HELVETICA_12, 1, 1, 1);
-    drawCenteredText("Press R to Restart", -0.1f, GLUT_BITMAP_HELVETICA_12, 1, 1, 1);
-    drawCenteredText("Press Q to Quit", -0.2f, GLUT_BITMAP_HELVETICA_12, 1, 1, 1);
+    drawCenteredText("PAUSED", 0.2f, GLUT_BITMAP_HELVETICA_18, 0.1, 1, 0.1);
+    drawCenteredText("[ESC] Resume", 0.10f, GLUT_BITMAP_HELVETICA_12, 1, 1, 1);
+    drawCenteredText("[R] Restart", 0.0f, GLUT_BITMAP_HELVETICA_12, 1, 1, 1);
+    drawCenteredText("[E] Exit to Main Menu", -0.1f, GLUT_BITMAP_HELVETICA_12, 1, 1, 1);
+    drawCenteredText("[Q] Quit Game", -0.2f, GLUT_BITMAP_HELVETICA_12, 1, 1, 1);
 }
 
 /*** @brief Main Display callback */
 void display() {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-    // Draw 3D Background (Shared by Menu and Game)
     draw3DBG(); 
+    glClear(GL_DEPTH_BUFFER_BIT);
 
-    // MENU STATE
-    if (currentState == MENU_STATE) {
-        // Draw the Menu Cube (3D)
+    // Determine Menu Phase Progress (0 to 1)
+    float menuPhase = std::min(1.0f, std::max(0.0f, transitionProgress));
+    float menuT = smoothStep(menuPhase);
+
+    if (transitionProgress < 3.0f) {
         glMatrixMode(GL_PROJECTION);
         glPushMatrix();
         glLoadIdentity();
@@ -1556,53 +1587,29 @@ void display() {
         glLoadIdentity();
         gluLookAt(0.0f, 0.0f, 5.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
         
+        // Rotate box based on menu phase (0 to 90 degrees)
+        glRotatef(menuT * 90.0f, 1.0f, 0.0f, 0.0f); 
+        
         glEnable(GL_DEPTH_TEST);
-        drawMenuBox(); // Static box
+        drawMenuBox(); 
 
         glMatrixMode(GL_MODELVIEW);
         glPopMatrix();
         glMatrixMode(GL_PROJECTION);
         glPopMatrix();
-
-        // Draw the UI Text
         drawMenuUI();
     }
     
-    // TRANSITION STATE
-    else if (currentState == TRANSITION_STATE) {
-        glMatrixMode(GL_PROJECTION);
-        glPushMatrix();
-        glLoadIdentity();
-        int w = glutGet(GLUT_WINDOW_WIDTH);
-        int h = glutGet(GLUT_WINDOW_HEIGHT);
-        float aspect = (float)w / (float)h;
-        gluPerspective(45.0f, aspect, 0.1f, 100.0f);
-        glMatrixMode(GL_MODELVIEW);
-        glPushMatrix();
-        glLoadIdentity();
-        gluLookAt(0.0f, 0.0f, 5.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
-        
-        glRotatef(menuBoxRotation, 1.0f, 0.0f, 0.0f); // Rotate X axis
-        drawMenuBox();
+    if (transitionProgress > 2.0f) {
+        // Normalize 2.0-3.0 range to 0.0-1.0
+        float gamePhase = std::min(1.0f, std::max(0.0f, transitionProgress - 2.0f));
+        float gameT = smoothStep(gamePhase);
 
-        glMatrixMode(GL_MODELVIEW);
-        glPopMatrix();
-        glMatrixMode(GL_PROJECTION);
-        glPopMatrix();
-        
-        // Entrance animation for game elements (Optional preview)
-        if (menuBoxRotation >= 90.0f) {
-            // Can start drawing game elements faintly here if desired
-        }
-    }
-
-    // GAME OR GAMEOVER STATE
-    else if (currentState == GAME_STATE || currentState == GAMEOVER_STATE) {
-        glMatrixMode(GL_PROJECTION); // 2D Drawing setup
+        glMatrixMode(GL_PROJECTION); 
         glPushMatrix();
         glLoadIdentity();
         
-        // Restore the main game's 2D projection
+        // 2D Projection
         int w = glutGet(GLUT_WINDOW_WIDTH);
         int h = glutGet(GLUT_WINDOW_HEIGHT);
         float aspect = (float)w / (float)h;
@@ -1612,20 +1619,19 @@ void display() {
             glOrtho(-1.0, 1.0, -1.0 / aspect, 1.0 / aspect, -1.0, 1.0);
         }
         
+        glScalef(gameT, gameT, 1.0f);
+
         glMatrixMode(GL_MODELVIEW);
         glLoadIdentity();
         
-        // Apply Entrance Offset
-        glTranslatef(0.0f, gameEntranceOffset, 0.0f);
-
-        glDisable(GL_DEPTH_TEST); // Disable depth testing for 2D overlay to ensure it draws on top
+        glDisable(GL_DEPTH_TEST); 
 
         // Draw Game Elements
         if (gameOver) {
             drawGrid();
             drawCells();
 
-            // darker semi-transparent overlay
+            // Overlay
             glEnable(GL_BLEND);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             glColor4f(0.0, 0.0, 0.0, 0.6);
@@ -1637,7 +1643,7 @@ void display() {
             glEnd();
             glDisable(GL_BLEND);
 
-            drawCenteredText("GAME OVER!", 0.2f, GLUT_BITMAP_HELVETICA_18, 1, 0, 0); // Red Color
+            drawCenteredText("GAME OVER!", 0.2f, GLUT_BITMAP_HELVETICA_18, 1, 0, 0); 
             std::string scoreText = "Final Score: " + std::to_string(score);
             std::string levelText = "Final Level: " + std::to_string(level);
             std::string linesText = "Lines Cleared: " + std::to_string(totalLinesCleared);
@@ -1646,14 +1652,13 @@ void display() {
             drawCenteredText(levelText, 0.0f, GLUT_BITMAP_HELVETICA_18, 1, 1, 1);
             drawCenteredText(linesText, -0.1f, GLUT_BITMAP_HELVETICA_18, 1, 1, 1);
             drawCenteredText("Press R to Restart", -0.35f, GLUT_BITMAP_HELVETICA_12, 1, 1, 1);
+            drawCenteredText("Press E to Exit to Menu", -0.45f, GLUT_BITMAP_HELVETICA_12, 1, 1, 1);
         } else if (paused) {
-            // Draw game in background
             drawGrid();
             drawCells();
             drawCurrentPiece();
             drawGhostPiece();
             drawHUD();
-            // Draw pause menu on top
             drawPauseMenu();
         } else {
             // BG dimmer
@@ -1675,20 +1680,34 @@ void display() {
             drawHUD();
         }
 
-        // Clean up 2D projection and re-enable depth
+        // FADE EFFECT OVERLAY (Fade from Black)
+        if (gameT < 1.0f) {
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glColor4f(0.0f, 0.0f, 0.0f, 1.0f - gameT); 
+            glBegin(GL_QUADS);
+            glVertex2f(-5.0f, -5.0f);
+            glVertex2f(5.0f, -5.0f);
+            glVertex2f(5.0f, 5.0f);
+            glVertex2f(-5.0f, 5.0f);
+            glEnd();
+            glDisable(GL_BLEND);
+        }
+
         glEnable(GL_DEPTH_TEST); 
         glMatrixMode(GL_PROJECTION);
         glPopMatrix();
-        glMatrixMode(GL_MODELVIEW); // Return to the primary matrix mode
+        glMatrixMode(GL_MODELVIEW); 
     }
 
-    glutSwapBuffers(); // Use SwapBuffers instead of glFlush for double buffering
+    glutSwapBuffers(); 
 }
 
 // =========== INPUT DETECTION =========== //
 
-void startTransition() {
+void startTransition(bool toGame) {
     currentState = TRANSITION_STATE;
+    isTransitioningToGame = toGame;
     glutTimerFunc(16, updateTransition, 0);
 }
 
@@ -1697,7 +1716,7 @@ void normalKeys(unsigned char key, int x, int y) {
     // MENU CONTROLS
     if (currentState == MENU_STATE) {
         if (key == 13) { // ENTER
-            if (selectedIndex == 0) startTransition(); // Start Game
+            if (selectedIndex == 0) startTransition(true); // Start Game
             else if (selectedIndex == 2) exit(0);      // Exit
             else std::cout << "Options clicked" << std::endl;
         }
@@ -1706,9 +1725,9 @@ void normalKeys(unsigned char key, int x, int y) {
 
     // GAME CONTROLS
     if (currentState == GAME_STATE || currentState == GAMEOVER_STATE) {
-        if (paused && key != 27 && key != 'r' && key != 'R' && key != 'q' && key != 'Q')
+        if (paused && key != 27 && key != 'r' && key != 'R' && key != 'q' && key != 'Q' && key != 'e' && key != 'E')
             return; // Block all inputs except pause controls when paused
-        if (gameOver && key != 'r' && key != 'R' && key != 'q' && key != 'Q')
+        if (gameOver && key != 'r' && key != 'R' && key != 'q' && key != 'Q' && key != 'e' && key != 'E')
             return; // Only allow restart key during game over
         switch (key) {
         case 'z': // ROTATE PIECE LEFT
@@ -1731,8 +1750,10 @@ void normalKeys(unsigned char key, int x, int y) {
             hardDrop();
             break;
         case 27: // ESC - PAUSE/UNPAUSE GAME
-            paused = !paused;
-            std::cout << (paused ? "Game Paused\n" : "Game Resumed\n");
+            if (!gameOver) {
+                paused = !paused;
+                std::cout << (paused ? "Game Paused\n" : "Game Resumed\n");
+            }
             break;
         case 'r': // RESTART GAME
         case 'R':
@@ -1751,6 +1772,13 @@ void normalKeys(unsigned char key, int x, int y) {
             if (paused || gameOver) {
                 std::cout << "Quitting game...\n";
                 exit(0);
+            }
+            break;
+        case 'e': // EXIT TO MENU
+        case 'E':
+            if (paused || gameOver) {
+                std::cout << "Returning to Menu...\n";
+                startTransition(false); // Reverse transition
             }
             break;
         }
@@ -1845,7 +1873,7 @@ void mouseClick(int button, int state, int x, int y) {
         for (int i = 0; i < 3; i++) {
             float btnY = startY - i * spacing;
             if (IsInButton(nx, ny, btnY)) {
-                if (i == 0) startTransition();
+                if (i == 0) startTransition(true);
                 else if (i == 1) std::cout << "Options clicked" << std::endl;
                 else exit(0);
             }
@@ -2013,7 +2041,7 @@ int main(int argc, char **argv) {
     glutKeyboardFunc(normalKeys);
     glutSpecialFunc(specialKeys);
     glutSpecialUpFunc(specialKeysUp);
-    glutMouseFunc(mouseClick); // Added from main_menu.cpp
+    glutMouseFunc(mouseClick);
     glutReshapeFunc(reshape);
     glutTimerFunc(fallSpeed, gameTick, 0);             // Gravity Loop
     glutTimerFunc(16, inputTick, 0);                   // Input Loop
