@@ -744,70 +744,85 @@ void updateBGScene(int value) {
 
 // =========== MENU LOGIC & DRAWING =========== //
 
-// Draws the 3D box for the menu
-void drawMenuBox() {
-    // Large Cube at center
-    float size = 3.0f; 
+/*** @brief Draws the 3D box for the menu */
+void drawMenuBox(float alpha) {
+    float width = 3.0f;   // Width (X)
+    float height = 1.5f;  // Shorter Height (Y)
+    float depth = 0.5f;   // Thin Depth (Z)
+    float yOffset = 0.5f; // Move the entire box up
+
+    // Enable Blending for transparency
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     
     glEnable(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, bgTexture);
     
-    // We use immediate mode here to easily map one face with texture and others with color
-    // Front Face (Textured)
-    glColor3f(1.0f, 1.0f, 1.0f); // White for texture
+    // Front Face (Textured) - Uses passed alpha
+    glColor4f(1.0f, 1.0f, 1.0f, alpha); 
+
     glBegin(GL_QUADS);
     glNormal3f(0.0f, 0.0f, 1.0f);
-    glTexCoord2f(0.0f, 0.0f); glVertex3f(-size/2, -size/2, size/2);
-    glTexCoord2f(1.0f, 0.0f); glVertex3f( size/2, -size/2, size/2);
-    glTexCoord2f(1.0f, 1.0f); glVertex3f( size/2,  size/2, size/2);
-    glTexCoord2f(0.0f, 1.0f); glVertex3f(-size/2,  size/2, size/2);
+    // Apply yOffset to all Y coordinates, use width, height, and depth
+    glTexCoord2f(0.0f, 0.0f); glVertex3f(-width/2, -height/2 + yOffset, depth/2);
+    glTexCoord2f(1.0f, 0.0f); glVertex3f( width/2, -height/2 + yOffset, depth/2);
+    glTexCoord2f(1.0f, 1.0f); glVertex3f( width/2,  height/2 + yOffset, depth/2);
+    glTexCoord2f(0.0f, 1.0f); glVertex3f(-width/2,  height/2 + yOffset, depth/2);
     glEnd();
     glDisable(GL_TEXTURE_2D);
 
-    // Other faces - Match BG color
-    glColor3f(bgr, bgg, bgb); 
+    // Other faces - Match BG color and use passed alpha
+    glColor4f(bgr, bgg, bgb, alpha); 
 
     glBegin(GL_QUADS);
     // Back Face
     glNormal3f(0.0f, 0.0f, -1.0f);
-    glVertex3f(-size/2, -size/2, -size/2);
-    glVertex3f(-size/2,  size/2, -size/2);
-    glVertex3f( size/2,  size/2, -size/2);
-    glVertex3f( size/2, -size/2, -size/2);
+    glVertex3f(-width/2, -height/2 + yOffset, -depth/2);
+    glVertex3f(-width/2,  height/2 + yOffset, -depth/2);
+    glVertex3f( width/2,  height/2 + yOffset, -depth/2);
+    glVertex3f( width/2, -height/2 + yOffset, -depth/2);
+    
     // Top Face
     glNormal3f(0.0f, 1.0f, 0.0f);
-    glVertex3f(-size/2,  size/2, -size/2);
-    glVertex3f(-size/2,  size/2,  size/2);
-    glVertex3f( size/2,  size/2,  size/2);
-    glVertex3f( size/2,  size/2, -size/2);
+    glVertex3f(-width/2,  height/2 + yOffset, -depth/2);
+    glVertex3f(-width/2,  height/2 + yOffset,  depth/2);
+    glVertex3f( width/2,  height/2 + yOffset,  depth/2);
+    glVertex3f( width/2,  height/2 + yOffset, -depth/2);
+    
     // Bottom Face
     glNormal3f(0.0f, -1.0f, 0.0f);
-    glVertex3f(-size/2, -size/2, -size/2);
-    glVertex3f( size/2, -size/2, -size/2);
-    glVertex3f( size/2, -size/2,  size/2);
-    glVertex3f(-size/2, -size/2,  size/2);
+    glVertex3f(-width/2, -height/2 + yOffset, -depth/2);
+    glVertex3f( width/2, -height/2 + yOffset, -depth/2);
+    glVertex3f( width/2, -height/2 + yOffset,  depth/2);
+    glVertex3f(-width/2, -height/2 + yOffset,  depth/2);
+    
     // Right face
     glNormal3f(1.0f, 0.0f, 0.0f);
-    glVertex3f( size/2, -size/2, -size/2);
-    glVertex3f( size/2,  size/2, -size/2);
-    glVertex3f( size/2,  size/2,  size/2);
-    glVertex3f( size/2, -size/2,  size/2);
+    glVertex3f( width/2, -height/2 + yOffset, -depth/2);
+    glVertex3f( width/2,  height/2 + yOffset, -depth/2);
+    glVertex3f( width/2,  height/2 + yOffset,  depth/2);
+    glVertex3f( width/2, -height/2 + yOffset,  depth/2);
+    
     // Left Face
     glNormal3f(-1.0f, 0.0f, 0.0f);
-    glVertex3f(-size/2, -size/2, -size/2);
-    glVertex3f(-size/2, -size/2,  size/2);
-    glVertex3f(-size/2,  size/2,  size/2);
-    glVertex3f(-size/2,  size/2, -size/2);
+    glVertex3f(-width/2, -height/2 + yOffset, -depth/2);
+    glVertex3f(-width/2, -height/2 + yOffset,  depth/2);
+    glVertex3f(-width/2,  height/2 + yOffset,  depth/2);
+    glVertex3f(-width/2,  height/2 + yOffset, -depth/2);
     glEnd();
+
+    glDisable(GL_BLEND);
 }
 
 /*** @brief Draws the Menu Buttons over the 3D scene (2D Overlay) */ 
 void drawMenuUI() {
-    float startY = -0.30f;
+    float startY = -0.30f; // Adjusted for 2D coord system
     float spacing = 0.22f;
     float timeVal = getTime();
     float pulse = (sin(timeVal*5.0f)+1.0f)*0.5f;
 
+    // Transition Math for UI (0.0 to 1.0 range)
+    // As transitionProgress goes 0 -> 1, uiT goes 0 -> 1
     float uiT = std::min(1.0f, std::max(0.0f, transitionProgress)); 
     float easeUI = smoothStep(uiT);
 
@@ -1568,13 +1583,44 @@ void drawPauseMenu() {
 void display() {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     draw3DBG(); 
-    glClear(GL_DEPTH_BUFFER_BIT);
 
-    // Determine Menu Phase Progress (0 to 1)
     float menuPhase = std::min(1.0f, std::max(0.0f, transitionProgress));
     float menuT = smoothStep(menuPhase);
+    float menuAlpha = 1.0f - menuT; // 1.0 at start, 0.0 at end (used for fading)
 
-    if (transitionProgress < 3.0f) {
+    if (menuAlpha > 0.01f) {
+        glMatrixMode(GL_PROJECTION);
+        glPushMatrix();
+        glLoadIdentity();
+        gluOrtho2D(-1, 1, -1, 1);
+        glMatrixMode(GL_MODELVIEW);
+        glPushMatrix();
+        glLoadIdentity();
+        glDisable(GL_DEPTH_TEST);
+
+        // BG Dimmer (Fixed 0.4 opacity * fade alpha)
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glColor4f(0.0, 0.0, 0.0, 0.4f * menuAlpha); 
+        glBegin(GL_QUADS);
+        glVertex2f(-2, -2);
+        glVertex2f(2, -2);
+        glVertex2f(2, 2);
+        glVertex2f(-2, 2);
+        glEnd();
+        glDisable(GL_BLEND);
+
+        glEnable(GL_DEPTH_TEST);
+        glMatrixMode(GL_MODELVIEW);
+        glPopMatrix();
+        glMatrixMode(GL_PROJECTION);
+        glPopMatrix();
+    }
+
+    glClear(GL_DEPTH_BUFFER_BIT);
+
+    // Draw the Title Cube
+    if (transitionProgress < 3.0f && menuAlpha > 0.01f) { 
         glMatrixMode(GL_PROJECTION);
         glPushMatrix();
         glLoadIdentity();
@@ -1591,15 +1637,15 @@ void display() {
         glRotatef(menuT * 90.0f, 1.0f, 0.0f, 0.0f); 
         
         glEnable(GL_DEPTH_TEST);
-        drawMenuBox(); 
+        drawMenuBox(menuAlpha);
 
         glMatrixMode(GL_MODELVIEW);
         glPopMatrix();
         glMatrixMode(GL_PROJECTION);
         glPopMatrix();
+
         drawMenuUI();
     }
-    
     if (transitionProgress > 2.0f) {
         // Normalize 2.0-3.0 range to 0.0-1.0
         float gamePhase = std::min(1.0f, std::max(0.0f, transitionProgress - 2.0f));
@@ -1619,6 +1665,7 @@ void display() {
             glOrtho(-1.0, 1.0, -1.0 / aspect, 1.0 / aspect, -1.0, 1.0);
         }
         
+        // Scale Game In/Out based on gameT
         glScalef(gameT, gameT, 1.0f);
 
         glMatrixMode(GL_MODELVIEW);
