@@ -1,6 +1,6 @@
 #include <GL/glew.h>
 #include <GL/glut.h>
-#include <SOIL/SOIL.h> // Added from main_menu.cpp
+#include <SOIL/SOIL.h>
 #include <iostream>
 #include <cstdlib>
 #include <ctime>
@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <array>
-#include <tuple> // Added from main_menu.cpp
+#include <tuple>
 #include <unistd.h>
 
 // =========== GLOBALS =========== //
@@ -30,7 +30,7 @@ enum GameState {
 
 GameState currentState = MENU_STATE;
 
-// Menu Globals (From main_menu.cpp & Adapted)
+// Menu Globals
 GLuint bgTexture;                  // Menu texture
 int selectedIndex = 0;
 const char* buttons[] = {"START GAME", "OPTIONS", "EXIT"};
@@ -75,18 +75,18 @@ int level = 0;
 int score = 0;
 int linesCleared = 0;
 int totalLinesCleared = 0;
-int clearedIncrement = 2; // Additional line clears needed per level
-int baseLinesCleared = 8; // Starting requirement for line clears to level up
-int fallSpeed = 1500;     // Interval in ms for piece gravity
-int fallSpeedLimit = 75;  // Max falling speed for pieces
+int clearedIncrement = 2;                   // Additional line clears needed per level
+int baseLinesCleared = 8;                   // Starting requirement for line clears to level up
+int fallSpeed = 1500;                       // Interval in ms for piece gravity
+int fallSpeedLimit = 75;                    // Max falling speed for pieces
 
 // Game Control
-const int SWAPS_PER_TURN = 1;       // Number of piece holds you can perform before current piece is locked
-const float LOCK_DELAY = 0.5f;      // 500ms lock delay (Standard)
-const float DAS_DELAY = 0.15f;      // Delay before auto-shift (latency)
-const float ARR_SPEED = 0.025f;     // Auto Repeat Rate (speed of slide)
-const int SPAWN_HEIGHT = 4;         // Rows above visible grid where pieces spawn
-const int MAX_HANG_TIME_RESETS = 8; // How many valid moves can be performed to stall piece locking
+const int SWAPS_PER_TURN = 1;               // Number of piece holds you can perform before current piece is locked
+const float LOCK_DELAY = 0.5f;              // 500ms lock delay (Standard)
+const float DAS_DELAY = 0.15f;              // Delay before auto-shift (latency)
+const float ARR_SPEED = 0.025f;             // Auto Repeat Rate (speed of slide)
+const int SPAWN_HEIGHT = 4;                 // Rows above visible grid where pieces spawn
+const int MAX_HANG_TIME_RESETS = 8;         // How many valid moves can be performed to stall piece locking
 bool keyLeftHeld = false;
 bool keyRightHeld = false;
 bool keyDownHeld = false;
@@ -518,6 +518,7 @@ void initBGPieces() {
     }
 }
 
+/*** @brief Draws a 3D Background piece */
 void drawBGPiece(const TetrisPieceStateBG& piece) {
     glPushMatrix();
     glTranslatef(piece.x, piece.y, piece.z);
@@ -546,7 +547,6 @@ void drawBGPiece(const TetrisPieceStateBG& piece) {
     glEnableClientState(GL_VERTEX_ARRAY);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, cubeIBO);
 
-    // --- OPTIMIZATION START ---
     for (int i = 0; i < 4; ++i) {
         // Get Grid Coordinates of current block
         int cx = SHAPES[piece.type - 1][0][i][0]; 
@@ -618,7 +618,6 @@ void drawBGPiece(const TetrisPieceStateBG& piece) {
             }
         }
         glEnable(GL_DEPTH_TEST);
-
         glPopMatrix(); 
     }
     
@@ -865,7 +864,7 @@ void drawMenuUI() {
         glScalef(scaleFactor, scaleFactor, 1.0f);
 
         // Button Background
-        glColor4f(0, 0, 0, 0.4f * alpha); // Apply alpha
+        glColor4f(0, 0, 0, 0.4f * alpha);
         glBegin(GL_QUADS);
         glVertex2f(-width/2, -height/2);
         glVertex2f(width/2, -height/2);
@@ -884,7 +883,7 @@ void drawMenuUI() {
             glowB = 1.0f;
         }
 
-        glColor4f(glowR, glowG, glowB, alpha); // Apply alpha
+        glColor4f(glowR, glowG, glowB, alpha);
         glLineWidth(3.0f);
         glBegin(GL_LINE_LOOP);
         glVertex2f(-width/2, -height/2);
@@ -904,7 +903,7 @@ void drawMenuUI() {
         float g = (i == selectedIndex) ? 1.0f : 0.8f;
         float b = (i == selectedIndex) ? 0.0f : 1.0f;
 
-        glColor4f(r, g, b, alpha); // Apply alpha
+        glColor4f(r, g, b, alpha);
         glRasterPos2f(textX, btnY - 0.01f);
         for (const char* c = buttons[i]; *c != '\0'; ++c) 
             glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, *c);
@@ -1221,7 +1220,7 @@ void lockPiece() {
     checkFullLines();
 }
 
-/*** @brief Extracted: Picks a piece ID uisng the 7-bag system */
+/*** @brief Picks a piece ID uisng the 7-bag system */
 int getNextPieceTypeFromBag() {
     int c = 0;
     for (int i = 0; i < 7; i++) { // check if bag is empty
@@ -1246,7 +1245,7 @@ int getNextPieceTypeFromBag() {
 }
 
 /*** @brief Creates a new piece based on given type 
- * @param value = for use when calling this function with delay via glutTimerFunc
+ *   @param value = for use when calling this function with delay via glutTimerFunc
 */
 void spawnPiece(int value) {
     if (!nextPieces.empty()) { // take the next piece from the front of the queue
@@ -1763,8 +1762,8 @@ void normalKeys(unsigned char key, int x, int y) {
     // MENU CONTROLS
     if (currentState == MENU_STATE) {
         if (key == 13) { // ENTER
-            if (selectedIndex == 0) startTransition(true); // Start Game
-            else if (selectedIndex == 2) exit(0);      // Exit
+            if (selectedIndex == 0) startTransition(true);   // Start Game
+            else if (selectedIndex == 2) exit(0);            // Exit
             else std::cout << "Options clicked" << std::endl;
         }
         return;
@@ -1900,15 +1899,15 @@ void specialKeysUp(int key, int x, int y) {
     }
 }
 
-// Helper for Mouse (From main_menu.cpp logic)
-float ScreenToNormalizedX(int x) { return (2.0f * x / WINDOW_X) - 1.0f; }
-float ScreenToNormalizedY(int y) { return 1.0f - (2.0f * y / WINDOW_Y); }
+float ScreenToNormalizedX(int x) { return (2.0f * x / WINDOW_X) - 1.0f; } // Helper for Mouse 
+float ScreenToNormalizedY(int y) { return 1.0f - (2.0f * y / WINDOW_Y); } // Helper for Mouse 
 bool IsInButton(float px, float py, float btnCenterY) {
     float halfWidth = 0.25f; // 0.5 / 2
     float halfHeight = 0.075f; // 0.15 / 2
     return px >= -halfWidth && px <= halfWidth && py >= btnCenterY - halfHeight && py <= btnCenterY + halfHeight;
 }
 
+/*** @brief Handles mouse click inputs for main menu screen */
 void mouseClick(int button, int state, int x, int y) {
     if (currentState == MENU_STATE) {
         if (button != GLUT_LEFT_BUTTON || state != GLUT_DOWN) return;
@@ -1940,14 +1939,12 @@ void reshape(int w, int h) {
 
 /*** @brief Main Initialization Func */
 void init() {
-    // Init BG
+    // Init BG & Title
     glEnable(GL_DEPTH_TEST); 
     glEnable(GL_COLOR_MATERIAL);
     glShadeModel(GL_SMOOTH); 
     initCubeVBO();
     initBGPieces();
-
-    // Init Texture (Added from main_menu.cpp)
     bgTexture = LoadTexture("new_bg.png");
 
     // Init Game
@@ -1963,7 +1960,6 @@ void init() {
         p.y = 0;
         nextPieces.push_back(p);
     }
-    // spawnPiece moved to restartGame or explicit start
 }
 
 /*** @brief Main game tick callback
@@ -1976,7 +1972,6 @@ void gameTick(int value) {
             glutPostRedisplay();
         } glutTimerFunc(fallSpeed, gameTick, 0);
     } else if (currentState != GAMEOVER_STATE) {
-        // Keep checking if we entered game state
          glutTimerFunc(fallSpeed, gameTick, 0);
     }
 }
