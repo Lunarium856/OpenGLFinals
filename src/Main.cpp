@@ -202,6 +202,7 @@ enum TetrisPieceTypeBG { // FOR 3D BG ONLY
 
 // Forward declarations
 void restartGame();
+void resetGame();
 void spawnPiece(int value = 0);
 void gameTick(int value);
 void inputTick(int value);
@@ -221,8 +222,7 @@ GLuint LoadTexture(const char* path) {
  * @param r,g,b red/green/blue colour channels
  */
 void idToColor(int id, float &r, float &g, float &b) {
-    if (level > 14 && !gameOver)
-        id = rand() % 7 + 1; // hehehehehehehehehe
+    if (level > 14 && !gameOver) {id = rand() % 7 + 1;} // hehehehehehehehehe
     switch (id) {
     case 1: // yellow
         r = 1.0f;
@@ -541,25 +541,25 @@ void drawBGPiece(const TetrisPieceStateBG& piece) {
         fade_factor = std::min(1.0f, std::max(0.0f, fade_factor));
         alpha = 1.0f - fade_factor;
     }
-    
+
     glBindBuffer(GL_ARRAY_BUFFER, cubeVBO);
     glVertexPointer(3, GL_FLOAT, 0, 0);
     glEnableClientState(GL_VERTEX_ARRAY);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, cubeIBO);
 
+    glEnable(GL_POLYGON_OFFSET_FILL); // to handle z-fighting
+    glPolygonOffset(1.0f, 1.0f);
+
     for (int i = 0; i < 4; ++i) {
-        // Get Grid Coordinates of current block
-        int cx = SHAPES[piece.type - 1][0][i][0]; 
+        int cx = SHAPES[piece.type - 1][0][i][0];
         int cy = SHAPES[piece.type - 1][0][i][1];
 
-        // Check for neighbors within the same piece
-        bool hasRight = false;  // (x + 1)
-        bool hasLeft = false;   // (x - 1)
-        bool hasTop = false;    // (y + 1)
-        bool hasBottom = false; // (y - 1)
+        // Check for neighbors
+        bool hasRight = false; bool hasLeft = false;
+        bool hasTop = false;   bool hasBottom = false;
 
         for (int j = 0; j < 4; ++j) {
-            if (i == j) continue; // Don't check self
+            if (i == j) continue;
             int nx = SHAPES[piece.type - 1][0][j][0];
             int ny = SHAPES[piece.type - 1][0][j][1];
 
@@ -569,58 +569,46 @@ void drawBGPiece(const TetrisPieceStateBG& piece) {
             if (nx == cx && ny == cy - 1) hasBottom = true;
         }
 
-        glPushMatrix(); 
+        glPushMatrix();
         float offsetX = cx - 1.5f;
         float offsetY = cy - 1.5f;
-        
+
         glTranslatef(offsetX, offsetY, 0.0f);
         glScalef(SUB_CUBE_SIZE * 2, SUB_CUBE_SIZE * 2, SUB_CUBE_SIZE * 2);
-        
-        void* faceOffsets[6] = { // Front, Back, Top, Bottom, Right, Left
-            (void*)(0 * 4),  // Front
-            (void*)(1 * 4),  // Back
-            (void*)(2 * 4),  // Top
-            (void*)(3 * 4),  // Bottom
-            (void*)(4 * 4),  // Right
-            (void*)(5 * 4)   // Left
-        };
 
-        bool drawFace[6] = { // Faces to draw
-            true,            // Front  (Always draw)
-            true,            // Back   (Always draw)
-            !hasTop,         // Top    (Draw if no neighbor above)
-            !hasBottom,      // Bottom (Draw if no neighbor below)
-            !hasRight,       // Right  (Draw if no neighbor right)
-            !hasLeft         // Left   (Draw if no neighbor left)
-        };
+        // Front, Back, Top, Bottom, Right, Left
+        void* faceOffsets[6] = { (void*)(0 * 4), (void*)(1 * 4), (void*)(2 * 4), (void*)(3 * 4), (void*)(4 * 4), (void*)(5 * 4) };
+        bool drawFace[6] = { true, true, !hasTop, !hasBottom, !hasRight, !hasLeft };
 
-        // Faces w/ Lighting
-        glEnable(GL_LIGHTING); 
-        GLfloat mat_emission[] = { r, g, b, alpha }; 
+        // Draw Solid Faces (With Lighting)
+        glEnable(GL_LIGHTING);
+        GLfloat mat_emission[] = { r, g, b, alpha };
         glMaterialfv(GL_FRONT, GL_EMISSION, mat_emission);
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-        
-        for(int f=0; f<6; f++) {
-            if(drawFace[f]) {
+
+        for (int f = 0; f < 6; f++) {
+            if (drawFace[f]) {
                 glDrawElements(GL_QUADS, 4, GL_UNSIGNED_BYTE, faceOffsets[f]);
             }
         }
 
-        // Wireframe Lines
+        // Draw Wireframe Lines (No lighting)
         glDisable(GL_LIGHTING);
-        glDisable(GL_DEPTH_TEST);
         glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
         glColor4f(bgr, bgg, bgb, alpha);
-        
-        for(int f=0; f<6; f++) {
-            if(drawFace[f]) {
+
+        for (int f = 0; f < 6; f++) {
+            if (drawFace[f]) {
                 glDrawElements(GL_QUADS, 4, GL_UNSIGNED_BYTE, faceOffsets[f]);
             }
         }
+
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL); 
         glEnable(GL_DEPTH_TEST);
-        glPopMatrix(); 
+        glPopMatrix();
     }
-    
+
+    glDisable(GL_POLYGON_OFFSET_FILL);
     glDisableClientState(GL_VERTEX_ARRAY);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
@@ -629,7 +617,13 @@ void drawBGPiece(const TetrisPieceStateBG& piece) {
 
 /*** @brief Uses glPerspective to draw the 3D BG elements */
 void draw3DBG() {
-    if (gameOver) {return;}
+    if (gameOver) { return; }
+
+    // Sort Pieces for Correct Transparency Blending ---
+    std::sort(g_tetrisPieces.begin(), g_tetrisPieces.end(),
+        [](const TetrisPieceStateBG& a, const TetrisPieceStateBG& b) {
+            return a.z < b.z; 
+        });
 
     glMatrixMode(GL_PROJECTION);
     glPushMatrix();
@@ -646,19 +640,18 @@ void draw3DBG() {
     gluLookAt(0.0f, 0.0f, 5.0f, // Cam setup
               0.0f, 0.0f, 0.0f,
               0.0f, 1.0f, 0.0f);
-    
-    // Enable culling, line smoothing, and blending for the 3D effect
-    glEnable(GL_CULL_FACE); 
+
+    glEnable(GL_CULL_FACE);
     glCullFace(GL_BACK);
     glEnable(GL_LINE_SMOOTH);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glLineWidth(2.0f); 
+    glLineWidth(2.0f);
 
-    for (const auto& piece : g_tetrisPieces) { // Draw all Tetris pieces
+    for (const auto& piece : g_tetrisPieces) { 
         drawBGPiece(piece);
     }
-    
+
     // Restore state
     glDisable(GL_CULL_FACE);
     glDisable(GL_LINE_SMOOTH);
@@ -668,7 +661,7 @@ void draw3DBG() {
     glPopMatrix();
     glMatrixMode(GL_PROJECTION);
     glPopMatrix();
-    glMatrixMode(GL_MODELVIEW); // Return to the primary matrix mode
+    glMatrixMode(GL_MODELVIEW); 
 }
 
 /*** @brief Loop to animate the 3D BG */
@@ -792,7 +785,7 @@ void drawMenuBox(float alpha) {
     glDisable(GL_TEXTURE_2D);
 
     // Other faces - Match BG color and use passed alpha
-    glColor4f(bgr, bgg, bgb, alpha); 
+    glColor4f(bgr, bgg, bgb, 0.0f); 
 
     glBegin(GL_QUADS);
     // Back Face
@@ -1790,6 +1783,11 @@ void startTransition(bool toGame) {
     currentState = TRANSITION_STATE;
     isTransitioningToGame = toGame;
     glutTimerFunc(16, updateTransition, 0);
+    resetGame();
+
+    if (!toGame) {
+        glutTimerFunc(BG_TICKSPEED, updateBGScene, 0);
+    }
 }
 
 /*** @brief Handles keyboard inputs for normal keys. Inputs are based off of Tetr.io default settings. */
@@ -2048,8 +2046,8 @@ void inputTick(int value) {
     glutTimerFunc(16, inputTick, 0);
 }
 
-/*** @brief Resets the game to initial state */
-void restartGame() {
+/*** @brief Clears the game grid, HUD, & stats */
+void resetGame() {
     // Reset game stats
     level = 0;
     score = 0;
@@ -2061,6 +2059,20 @@ void restartGame() {
     inHangTime = false;
     hangTimeResets = 0;
     swapsAvailable = SWAPS_PER_TURN;
+
+    heldPiece.type = 0;
+    nextPieces.clear();
+
+    // Clear board
+    for (int r = 0; r < ROWS; r++)
+        for (int c = 0; c < COLS; c++)
+            board[r][c] = 0;
+}
+
+/*** @brief Resets the game to initial state */
+void restartGame() {
+    gameOver = false;
+    resetGame();
     currentState = GAME_STATE;
 
     // Reset BG & Game Grid Border
@@ -2074,16 +2086,7 @@ void restartGame() {
     currentGlowG = 0.5f;
     currentGlowB = 0.5f;
 
-    // Clear board
-    for (int r = 0; r < ROWS; r++)
-        for (int c = 0; c < COLS; c++)
-            board[r][c] = 0;
-
-    // Reset held piece
-    heldPiece.type = 0;
-
     // Clear and refill next pieces queue
-    nextPieces.clear();
     for (int i = 0; i < 3; i++)
     {
         TetrisPiece p;
@@ -2096,7 +2099,7 @@ void restartGame() {
 
     glutTimerFunc(5, spawnPiece, 0);
     glClearColor(bgr, bgg, bgb, 1.0f);
-
+    glutTimerFunc(BG_TICKSPEED, updateBGScene, 0); 
     std::cout << "Game Started!\n";
 }
 
