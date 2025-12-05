@@ -5,6 +5,9 @@
 #include <cstdlib>
 #include <ctime>
 #include <string>
+#include <map>
+#include <fstream>
+#include <filesystem>
 #include <vector>
 #include <deque>
 #include <algorithm>
@@ -12,6 +15,7 @@
 #include <array>
 #include <tuple>
 #include <unistd.h>
+namespace fs = std::filesystem;
 
 // =========== GLOBALS =========== //
 // Constants
@@ -827,7 +831,7 @@ void drawMenuBox(float alpha) {
     glDisable(GL_BLEND);
 }
 
-/*** @brief Draws the Menu Buttons over the 3D scene (2D Overlay) */ 
+/*** @brief Draws the Main Menu Buttons over the 3D scene (2D Overlay) */ 
 void drawMenuUI() {
     float startY = -0.30f; // Adjusted for 2D coord system
     float spacing = 0.22f;
@@ -854,8 +858,6 @@ void drawMenuUI() {
     glPushMatrix();
     glLoadIdentity();
     glDisable(GL_DEPTH_TEST);
-
-    // Apply the drop offset to the whole UI container
     glTranslatef(0.0f, dropOffset, 0.0f);
 
     // Enable Blending for the text/buttons fade
@@ -924,8 +926,6 @@ void drawMenuUI() {
     }
 
     glDisable(GL_BLEND);
-
-    // Restore
     glEnable(GL_DEPTH_TEST);
     glMatrixMode(GL_PROJECTION);
     glPopMatrix();
@@ -975,6 +975,15 @@ void updateTransition(int value) {
             glutTimerFunc(16, updateTransition, 0);
         }
     }
+}
+
+void drawOptionsMenu() {
+    fs::path filename = "BBSettings.txt";
+    std::ofstream saveFile(filename);
+
+    std::map<std::string, std::string> settingsMap;
+    
+
 }
 
 // =========== GAME GRID =========== //
